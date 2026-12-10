@@ -81,9 +81,49 @@
         border-left: 2px solid
           color-mix(in srgb, var(--gk-border) 70%, transparent);
       }
-      .dfield select {
+      .task-picker {
+        position: relative;
+        display: block;
         width: 100%;
         min-width: 0;
+      }
+      .task-picker-input {
+        width: 100%;
+        min-width: 0;
+      }
+      .task-picker-results {
+        max-height: 200px;
+        overflow-y: auto;
+        margin-top: 4px;
+        border: 1px solid var(--gk-border);
+        border-radius: 8px;
+        background: var(--gk-panel);
+      }
+      .task-picker-results[hidden] {
+        display: none;
+      }
+      .task-option {
+        padding: 8px 10px;
+        cursor: pointer;
+        font-size: 14px;
+        border-bottom: 1px solid color-mix(in srgb, var(--gk-border) 50%, transparent);
+      }
+      .task-option:last-child {
+        border-bottom: 0;
+      }
+      .task-option:hover,
+      .task-option.active {
+        background: color-mix(in srgb, var(--gk-accent) 12%, transparent);
+      }
+      .task-option.disabled {
+        cursor: default;
+        color: var(--gk-dim);
+      }
+      .task-option.disabled:hover {
+        background: transparent;
+      }
+      .task-option.muted {
+        color: var(--gk-dim);
       }
 
       /* bottom composer + sheet */
@@ -291,11 +331,11 @@
           </div>
           <label class="dfield"
             ><span>Subtask of</span
-            ><select class="gk-field" id="task-parent"></select
+            ><span class="task-picker" id="task-parent"></span
           ></label>
           <label class="dfield"
             ><span>Depends on</span
-            ><select class="gk-field" id="task-dependency"></select
+            ><span class="task-picker" id="task-dependency"></span
           ></label>
           <label class="gk-check expire"
             ><input type="checkbox" id="task-expire" /><i></i
@@ -337,8 +377,6 @@
           doEl = $("task-do"),
           dueEl = $("task-due"),
           expireEl = $("task-expire"),
-          parentEl = $("task-parent"),
-          dependencyEl = $("task-dependency"),
           submitBtn = $("submit-btn"),
           cancelBtn = $("cancel-btn"),
           deleteBtn = $("delete-btn");
@@ -662,19 +700,149 @@
           return out;
         }
 
-        function fillSelect(select, currentValue, excluded, label) {
-          var opts = ['<option value="">None</option>'];
-          todos
-            .filter(function (x) { return !excluded[x.id]; })
-            .sort(function (a, b) { return a.created - b.created; })
-            .forEach(function (x) {
-              opts.push(
-                '<option value="' + gk.esc(x.id) + '">' + gk.esc(x.text) + "</option>",
+        // Searchable task picker: scales to many tasks; only matching results
+        // are rendered, scrollable; invalid (self/cycle/missing) options excluded.
+        function TaskPicker(mountId, opts) {
+          opts = opts || {};
+          var root = $(mountId);
+          root.innerHTML =
+            '<input class="gk-field task-picker-input" type="search" ' +
+            'autocomplete="off" placeholder="' +
+            (opts.placeholder || "Search tasks…") +
+            '" aria-label="' +
+            (opts.label || "Search tasks") +
+            '"><div class="task-picker-results" role="listbox" hidden></div>';
+          var input = root.querySelector("input");
+          var results = root.querySelector(".task-picker-results");
+          var tasks = [];
+          var excluded = {};
+          var selectedId = "";
+          var open = false;
+          var activeIndex = -1;
+          var LIMIT = 50;
+
+          function selectedTask() {
+            return tasks.find(function (x) { return x.id === selectedId; }) || null;
+          }
+
+          function selectedLabel() {
+            var t = selectedTask();
+            return t ? t.text : "";
+          }
+
+          function matches() {
+            var q = input.value.trim().toLowerCase();
+            return tasks
+              .filter(function (x) { return !excluded[x.id]; })
+              .filter(function (x) {
+                return !q || (x.text || "").toLowerCase().indexOf(q) !== -1;
+              })
+              .sort(function (a, b) { return a.created - b.created; });
+          }
+
+          function renderResults() {
+            var list = matches();
+            var shown = list.slice(0, LIMIT);
+            var html = ['<div class="task-option muted" data-id="" role="option">None</div>'];
+            shown.forEach(function (x) {
+              html.push(
+                '<div class="task-option" data-id="' +
+                  gk.esc(x.id) +
+                  '" role="option">' +
+                  gk.esc(x.text || "") +
+                  "</div>",
               );
             });
-          select.innerHTML = opts.join("");
-          select.value = currentValue || "";
+            if (list.length > shown.length) {
+              html.push(
+                '<div class="task-option disabled">+' +
+                  (list.length - shown.length) +
+                  " more — keep typing…</div>",
+              );
+            } else if (!shown.length) {
+              html.push('<div class="task-option disabled">No matching tasks</div>');
+            }
+            results.innerHTML = html.join("");
+            results.hidden = !open;
+            activeIndex = -1;
+          }
+
+          function close() {
+            open = false;
+            results.hidden = true;
+            activeIndex = -1;
+          }
+
+          function choose(id) {
+            selectedId = id || "";
+            input.value = selectedLabel();
+            close();
+          }
+
+          input.addEventListener("focus", function () {
+            open = true;
+            input.value = "";
+            renderResults();
+          });
+          input.addEventListener("input", function () {
+            open = true;
+            renderResults();
+          });
+          input.addEventListener("blur", function () {
+            setTimeout(function () {
+              close();
+              input.value = selectedLabel();
+            }, 120);
+          });
+          results.addEventListener("mousedown", function (e) { e.preventDefault(); });
+          results.addEventListener("click", function (e) {
+            var opt = e.target.closest(".task-option");
+            if (!opt || opt.classList.contains("disabled")) return;
+            choose(opt.getAttribute("data-id") || "");
+          });
+          input.addEventListener("keydown", function (e) {
+            if (!open) return;
+            var valid = results.querySelectorAll(".task-option:not(.disabled)");
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              close();
+              input.value = selectedLabel();
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              if (!valid.length) return;
+              var dir = e.key === "ArrowDown" ? 1 : -1;
+              activeIndex = (activeIndex + dir + valid.length) % valid.length;
+              valid.forEach(function (el, i) { el.classList.toggle("active", i === activeIndex); });
+            } else if (e.key === "Enter" && activeIndex >= 0) {
+              e.preventDefault();
+              var active = valid[activeIndex];
+              if (active) choose(active.getAttribute("data-id") || "");
+            }
+          });
+
+          return {
+            get value() { return selectedId; },
+            set value(v) { selectedId = v || ""; input.value = selectedLabel(); },
+            setContext: function (sourceTasks, excludedMap, value) {
+              tasks = sourceTasks || [];
+              excluded = excludedMap || {};
+              selectedId = value || "";
+              if (!open) input.value = selectedLabel();
+              else renderResults();
+            },
+            clear: function () { choose(""); },
+          };
         }
+
+        var parentPicker = new TaskPicker("task-parent", {
+          placeholder: "Search tasks…",
+          label: "Subtask of",
+        });
+        var dependencyPicker = new TaskPicker("task-dependency", {
+          placeholder: "Search tasks…",
+          label: "Depends on",
+        });
 
         function fillForm(t) {
           textEl.value = t ? t.text : "";
@@ -688,18 +856,18 @@
           var parentBlocked = selfId
             ? reachable(selfId, "parent")
             : {};
-          fillSelect(
-            parentEl,
-            t && t.parent ? t.parent : "",
+          parentPicker.setContext(
+            todos,
             parentBlocked,
+            t && t.parent ? t.parent : "",
           );
           var depBlocked = selfId
             ? reachable(selfId, "depends_on")
             : {};
-          fillSelect(
-            dependencyEl,
-            t && t.depends_on ? t.depends_on : "",
+          dependencyPicker.setContext(
+            todos,
             depBlocked,
+            t && t.depends_on ? t.depends_on : "",
           );
         }
 
@@ -733,8 +901,8 @@
             do: doEl.value || null,
             due: dueEl.value || null,
             expire: expireEl.checked,
-            parent: parentEl.value || null,
-            depends_on: dependencyEl.value || null,
+            parent: parentPicker.value || null,
+            depends_on: dependencyPicker.value || null,
           };
           if (editingId) {
             var id = editingId;
