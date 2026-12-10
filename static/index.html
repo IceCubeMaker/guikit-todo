@@ -470,7 +470,7 @@
         // Which date bucket a task belongs to; order sorts the buckets.
         function bucket(t) {
           var s = taskDate(t);
-          if (!s) return { key: "none", label: "No date", order: 1e9 };
+          if (!s) return { key: "none", label: "No date", order: -1e9 };
           var d = dayDelta(s);
           if (d < 0) {
             return t.done
