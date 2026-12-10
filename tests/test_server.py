@@ -144,6 +144,67 @@ class ApiTest(unittest.TestCase):
         self.assertIn('id="list"', html)
         self.assertIn("/guikit.css", html)
 
+    def test_subtasks_and_order(self):
+        _, root = self.call("POST", "/api/todos", {"text": "root"})
+        _, child = self.call(
+            "POST", "/api/todos", {"text": "child", "parent": root["id"], "order": 1}
+        )
+        self.assertEqual(child["parent"], root["id"])
+        self.assertEqual(child["order"], 1)
+
+        # reorder and reparent
+        status, moved = self.call(
+            "PATCH", "/api/todos/" + child["id"], {"order": 5, "parent": None}
+        )
+        self.assertEqual((status, moved["parent"], moved["order"]), (200, None, 5))
+
+        # nest under root again
+        status, nested = self.call(
+            "PATCH", "/api/todos/" + child["id"], {"parent": root["id"], "order": 0}
+        )
+        self.assertEqual((status, nested["parent"]), (200, root["id"]))
+
+        # cannot parent to self / missing / descendant
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + root["id"], {"parent": root["id"]})[0],
+            400,
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + root["id"], {"parent": "missing"})[0],
+            400,
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + root["id"], {"parent": child["id"]})[0],
+            400,
+        )
+
+    def test_delete_promotes_children(self):
+        _, root = self.call("POST", "/api/todos", {"text": "root"})
+        _, child = self.call(
+            "POST", "/api/todos", {"text": "child", "parent": root["id"]}
+        )
+        _, grand = self.call(
+            "POST", "/api/todos", {"text": "grand", "parent": child["id"]}
+        )
+        self.assertEqual(self.call("DELETE", "/api/todos/" + child["id"])[0], 200)
+        status, items = self.call("GET", "/api/todos")
+        by = {t["id"]: t for t in items}
+        self.assertNotIn(child["id"], by)
+        self.assertEqual(by[grand["id"]]["parent"], root["id"])
+
+    def test_expired_parent_promotes_children(self):
+        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        _, root = self.call("POST", "/api/todos", {"text": "root", "due": yesterday})
+        _, child = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "child", "parent": root["id"], "expire": False},
+        )
+        status, items = self.call("GET", "/api/todos")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["id"], child["id"])
+        self.assertIsNone(items[0]["parent"])
+
 
 if __name__ == "__main__":
     unittest.main()

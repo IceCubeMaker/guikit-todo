@@ -76,6 +76,44 @@
         display: none;
       }
 
+      .drag-handle {
+        cursor: grab;
+        color: var(--gk-dim);
+        padding: 4px 2px;
+        font-size: 14px;
+        line-height: 1;
+        user-select: none;
+        touch-action: none;
+        flex: 0 0 auto;
+      }
+      .drag-handle:active {
+        cursor: grabbing;
+      }
+      .subtasks {
+        margin-left: 22px;
+        padding-left: 10px;
+        border-left: 2px solid
+          color-mix(in srgb, var(--gk-border) 70%, transparent);
+      }
+      .gk-li.drop-inside {
+        outline: 2px solid var(--gk-accent, #4a8cff);
+        outline-offset: -2px;
+        background: color-mix(
+          in srgb,
+          var(--gk-accent, #4a8cff) 10%,
+          transparent
+        );
+      }
+      .gk-li.drop-before {
+        box-shadow: inset 0 3px 0 0 var(--gk-accent, #4a8cff);
+      }
+      .gk-li.drop-after {
+        box-shadow: inset 0 -3px 0 0 var(--gk-accent, #4a8cff);
+      }
+      .gk-li.dragging {
+        opacity: 0.35;
+      }
+
       /* bottom composer + sheet */
       .scrim {
         position: fixed;
@@ -408,27 +446,67 @@
         }
 
         // ── rendering ─────────────────────────────────────────────────────
-        function rowHTML(t) {
-          return (
+        function byOrder(a, b) {
+          return (a.order || 0) - (b.order || 0) || a.created - b.created;
+        }
+
+        function rowHTML(t, depth) {
+          depth = depth || 0;
+          var kids = childrenOf(t.id);
+          var html =
             '<div class="gk-li' +
             (t.done ? " done" : "") +
             '" data-id="' +
             t.id +
+            '" data-depth="' +
+            depth +
             '">' +
+            '<span class="drag-handle" aria-label="Drag to reorder" title="Drag to reorder or onto another task to nest">⋮⋮</span>' +
             '<label class="gk-check" aria-label="Toggle done"><input type="checkbox"' +
             (t.done ? " checked" : "") +
             "><i></i></label>" +
             '<div class="gk-li-main edit" role="button" tabindex="0" title="Edit task"><b>' +
             gk.esc(t.text) +
             "</b></div>" +
-            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>'
-          );
+            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>';
+          if (kids.length) {
+            html +=
+              '<div class="subtasks" data-parent="' +
+              t.id +
+              '">' +
+              kids
+                .map(function (c) {
+                  return rowHTML(c, depth + 1);
+                })
+                .join("") +
+              "</div>";
+          }
+          return html;
+        }
+
+        var visibleTodos = [];
+
+        function childrenOf(id) {
+          return visibleTodos
+            .filter(function (t) {
+              return t.parent === id;
+            })
+            .sort(byOrder);
+        }
+
+        function isRoot(t) {
+          if (!t.parent) return true;
+          // orphan parent (missing/expired) -> treat as root
+          return !visibleTodos.some(function (x) {
+            return x.id === t.parent;
+          });
         }
 
         function render() {
           var visible = todos.filter(function (t) {
             return !isExpired(t);
           });
+          visibleTodos = visible;
           renderedCount = visible.length;
           var active = visible.filter(function (t) {
             return !t.done;
@@ -455,9 +533,10 @@
             return;
           }
 
+          var roots = visible.filter(isRoot);
           var groups = {},
             order = [];
-          visible.forEach(function (t) {
+          roots.forEach(function (t) {
             var b = bucket(t);
             if (!groups[b.key]) {
               groups[b.key] = { label: b.label, order: b.order, items: [] };
@@ -472,21 +551,21 @@
           listEl.innerHTML = order
             .map(function (key) {
               var g = groups[key];
-              g.items.sort(function (a, b) {
-                var da = parseDate(taskDate(a)),
-                  db = parseDate(taskDate(b));
-                var ta = da ? da.getTime() : Infinity,
-                  tb = db ? db.getTime() : Infinity;
-                return ta - tb || a.created - b.created;
-              });
+              g.items.sort(byOrder);
               return (
-                '<div class="group"><div class="gk-group-title">' +
+                '<div class="group" data-group="' +
+                gk.esc(key) +
+                '"><div class="gk-group-title">' +
                 gk.esc(g.label) +
                 ' <span class="gcount">' +
                 g.items.length +
                 "</span></div>" +
                 '<div class="gk-card gk-stack">' +
-                g.items.map(rowHTML).join("") +
+                g.items
+                  .map(function (t) {
+                    return rowHTML(t, 0);
+                  })
+                  .join("") +
                 "</div></div>"
               );
             })
@@ -767,6 +846,210 @@
               gk.toast("Could not clear");
               load();
             });
+        });
+
+        // ── drag and drop (reorder within block, or drop onto task to nest) ──
+        var drag = null;
+
+        function clearDropMarks() {
+          listEl
+            .querySelectorAll(".drop-before,.drop-after,.drop-inside,.dragging")
+            .forEach(function (el) {
+              el.classList.remove(
+                "drop-before",
+                "drop-after",
+                "drop-inside",
+                "dragging",
+              );
+            });
+        }
+
+        function rootOf(t) {
+          var cur = t,
+            seen = {};
+          while (cur && cur.parent && !seen[cur.id]) {
+            seen[cur.id] = true;
+            var p = todos.find(function (x) {
+              return x.id === cur.parent;
+            });
+            if (!p) break;
+            cur = p;
+          }
+          return cur;
+        }
+
+        function sameBlock(a, b) {
+          var ra = rootOf(a),
+            rb = rootOf(b);
+          if (!ra || !rb) return false;
+          if (!isRoot(ra) || !isRoot(rb)) return false;
+          return bucket(ra).key === bucket(rb).key;
+        }
+
+        function isDescendantId(id, maybeAncestorId) {
+          // is maybeAncestorId a descendant of id? (can't drop onto own descendant)
+          var kids = todos.filter(function (t) {
+            return t.parent === id;
+          });
+          for (var i = 0; i < kids.length; i++) {
+            if (kids[i].id === maybeAncestorId) return true;
+            if (isDescendantId(kids[i].id, maybeAncestorId)) return true;
+          }
+          return false;
+        }
+
+        function dropTargetAt(x, y) {
+          var el = document.elementFromPoint(x, y);
+          if (!el) return null;
+          var row = el.closest(".gk-li[data-id]");
+          if (!row || !listEl.contains(row)) return null;
+          var id = row.getAttribute("data-id");
+          if (!id || !drag || id === drag.id) return null;
+          if (isDescendantId(drag.id, id)) return null;
+          var rect = row.getBoundingClientRect();
+          var rel = (y - rect.top) / Math.max(rect.height, 1);
+          var mode = rel < 0.25 ? "before" : rel > 0.75 ? "after" : "inside";
+          return { id: id, row: row, mode: mode };
+        }
+
+        function applyDrop(target) {
+          var moved = todos.find(function (t) {
+            return t.id === drag.id;
+          });
+          var over = todos.find(function (t) {
+            return t.id === target.id;
+          });
+          if (!moved || !over) return Promise.resolve();
+
+          if (target.mode === "inside") {
+            // make subtask of target
+            if (over.id === moved.id) return Promise.resolve();
+            var kids = todos.filter(function (t) {
+              return t.parent === over.id && t.id !== moved.id;
+            });
+            var order = kids.length
+              ? Math.max.apply(
+                  null,
+                  kids.map(function (t) {
+                    return t.order || 0;
+                  }),
+                ) + 1
+              : 0;
+            return api("PATCH", "/api/todos/" + moved.id, {
+              parent: over.id,
+              order: order,
+            });
+          }
+
+          // before/after: become sibling of target (same parent)
+          var newParent = over.parent || null;
+          // only reorder within same block for roots
+          if (!newParent) {
+            if (bucket(moved).key !== bucket(over).key)
+              return Promise.resolve();
+          }
+
+          var siblings = todos
+            .filter(function (t) {
+              return (t.parent || null) === newParent && t.id !== moved.id;
+            })
+            .sort(byOrder);
+          var overIdx = siblings.findIndex(function (t) {
+            return t.id === over.id;
+          });
+          if (overIdx < 0) overIdx = siblings.length - 1;
+          var insertIdx = target.mode === "before" ? overIdx : overIdx + 1;
+          siblings.splice(insertIdx, 0, moved);
+
+          var updates = [];
+          siblings.forEach(function (t, i) {
+            var wantParent = t.id === moved.id ? newParent : (t.parent || null);
+            var changed = (t.order || 0) !== i || (t.parent || null) !== wantParent;
+            if (t.id === moved.id || changed) {
+              var body = { order: i };
+              if (t.id === moved.id) body.parent = newParent;
+              updates.push({ id: t.id, body: body });
+            }
+          });
+
+          return Promise.all(
+            updates.map(function (u) {
+              return api("PATCH", "/api/todos/" + u.id, u.body);
+            }),
+          );
+        }
+
+        function startDrag(id, pointerId, startX, startY) {
+          var row = listEl.querySelector('.gk-li[data-id="' + id + '"]');
+          if (!row) return;
+          drag = {
+            id: id,
+            pointerId: pointerId,
+            startX: startX,
+            startY: startY,
+            active: false,
+            row: row,
+          };
+        }
+
+        function onDragMove(e) {
+          if (!drag || e.pointerId !== drag.pointerId) return;
+          var dx = e.clientX - drag.startX,
+            dy = e.clientY - drag.startY;
+          if (!drag.active) {
+            if (Math.sqrt(dx * dx + dy * dy) < 8) return;
+            drag.active = true;
+            drag.row.classList.add("dragging");
+          }
+          e.preventDefault();
+          clearDropMarks();
+          drag.row.classList.add("dragging");
+          var target = dropTargetAt(e.clientX, e.clientY);
+          drag.target = target;
+          if (target) {
+            target.row.classList.add("drop-" + target.mode);
+          }
+        }
+
+        function endDrag(e) {
+          if (!drag || e.pointerId !== drag.pointerId) return;
+          var target = drag.active ? drag.target : null;
+          var movedId = drag.id;
+          clearDropMarks();
+          drag = null;
+          if (target) {
+            applyDrop(target)
+              .then(function () {
+                load();
+              })
+              .catch(function (err) {
+                gk.toast((err && err.error) || "Could not move task");
+                load();
+              });
+          }
+        }
+
+        listEl.addEventListener("pointerdown", function (e) {
+          var handle = e.target.closest(".drag-handle");
+          if (!handle) return;
+          var row = handle.closest(".gk-li[data-id]");
+          if (!row) return;
+          e.preventDefault();
+          startDrag(
+            row.getAttribute("data-id"),
+            e.pointerId,
+            e.clientX,
+            e.clientY,
+          );
+          handle.setPointerCapture && handle.setPointerCapture(e.pointerId);
+        });
+        listEl.addEventListener("pointermove", onDragMove);
+        listEl.addEventListener("pointerup", endDrag);
+        listEl.addEventListener("pointercancel", function (e) {
+          if (drag && e.pointerId === drag.pointerId) {
+            clearDropMarks();
+            drag = null;
+          }
         });
 
         fillForm(null);
