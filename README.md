@@ -11,7 +11,9 @@ Python server that persists items to a JSON file.
   task to open the same sheet with its name, Do/Due dates and options.
 - **Due** and **do** dates per task. The list is grouped by the task's day (due, else do):
   each of the next 7 days, then `Next week`, `In 2 weeks`, `In 3 weeks`, `In a month`, `In 2 months`…
-  `In half a year`, `In a year`, `In 2 years`…, with `No date` at the top, then `Overdue`.
+  `In half a year`, `In a year`, `In 2 years`…, with `Today` first, then `No date`, `Overdue`.
+  The `Today` section has a progress bar (`done / total`, including rendered subtasks, `0%` when
+  empty); it updates as tasks are checked off.
 - Tasks **expire by default**: once their day (due, else do) has passed they vanish. Untick
   *Disappear when overdue* in the sheet to keep one around.
 - **Subtasks:** pick another task under *Subtask of* in the editor; subtasks render indented

@@ -136,6 +136,29 @@
         font-size: 11px;
         vertical-align: 1px;
       }
+      .today-progress {
+        margin: 0 4px 8px;
+      }
+      .progress-caption {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 5px;
+        color: var(--gk-dim);
+        font-size: 12px;
+      }
+      .progress-track {
+        height: 6px;
+        overflow: hidden;
+        border-radius: 99px;
+        background: color-mix(in srgb, var(--gk-fg) 12%, transparent);
+      }
+      .progress-fill {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--gk-accent);
+        transition: width 0.2s ease;
+      }
       /* bottom composer + sheet */
       .scrim {
         position: fixed;
@@ -470,14 +493,14 @@
         // Which date bucket a task belongs to; order sorts the buckets.
         function bucket(t) {
           var s = taskDate(t);
-          if (!s) return { key: "none", label: "No date", order: -1e9 };
+          if (!s) return { key: "none", label: "No date", order: -1e9 + 1 };
           var d = dayDelta(s);
           if (d < 0) {
             return t.done
               ? { key: "earlier", label: "Earlier", order: -1 }
               : { key: "overdue", label: "Overdue", order: -2 };
           }
-          if (d === 0) return { key: "today", label: "Today", order: 0 };
+          if (d === 0) return { key: "today", label: "Today", order: -1e9 };
           if (d === 1) return { key: "tomorrow", label: "Tomorrow", order: 1 };
           if (d < 7) return { key: "d" + d, label: dayLabel(s), order: d };
           if (d < 14) return { key: "w1", label: "Next week", order: 7 };
@@ -540,6 +563,16 @@
             .sort(function (a, b) {
               return a.created - b.created;
             });
+        }
+
+        function withSubtasks(roots) {
+          var out = [];
+          function add(t) {
+            out.push(t);
+            childrenOf(t.id).forEach(add);
+          }
+          roots.forEach(add);
+          return out;
         }
 
         function isRoot(t) {
@@ -640,6 +673,10 @@
             }
             groups[b.key].items.push(t);
           });
+          if (!groups["today"]) {
+            groups["today"] = { label: "Today", order: -1e9, items: [] };
+            order.push("today");
+          }
           order.sort(function (a, b) {
             return groups[a].order - groups[b].order;
           });
@@ -654,12 +691,37 @@
                   tb = db ? db.getTime() : Infinity;
                 return ta - tb || a.created - b.created;
               });
+              var progressHTML = "";
+              if (key === "today") {
+                var sectionTasks = withSubtasks(g.items);
+                var totalToday = sectionTasks.length;
+                var doneToday = sectionTasks.filter(function (t) { return t.done; }).length;
+                var pctToday = totalToday
+                  ? Math.round((100 * doneToday) / totalToday)
+                  : 0;
+                progressHTML =
+                  '<div class="today-progress">' +
+                  '<div class="progress-caption"><span>' +
+                  doneToday +
+                  " of " +
+                  totalToday +
+                  " done</span><span>" +
+                  pctToday +
+                  "%</span></div>" +
+                  '<div class="progress-track" role="progressbar" aria-label="Today progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
+                  pctToday +
+                  '"><span class="progress-fill" style="width:' +
+                  pctToday +
+                  '%"></span></div>' +
+                  "</div>";
+              }
               return (
                 '<div class="group"><div class="gk-group-title">' +
                 gk.esc(g.label) +
                 ' <span class="gcount">' +
                 g.items.length +
                 "</span></div>" +
+                progressHTML +
                 '<div class="gk-card gk-stack">' +
                 g.items
                   .map(function (t) {
