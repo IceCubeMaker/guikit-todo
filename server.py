@@ -296,6 +296,23 @@ def expired(todo, today=None):
     return bool(day) and day < (today or datetime.date.today().isoformat())
 
 
+FINISHED_TTL = 86400
+
+
+def finished_expired(todo, now=None):
+    """True when a finished task was checked off at least a day ago."""
+    if not todo.get("done") or todo.get("kind") in ("event", "habit"):
+        return False
+    try:
+        done_at = float(todo.get("done_at") or 0)
+    except (TypeError, ValueError):
+        return False
+    if done_at <= 0:
+        return False
+    now = time.time() if now is None else now
+    return now - done_at >= FINISHED_TTL
+
+
 class Store:
     """Thread-safe list of to-dos persisted as a JSON array (atomic replace)."""
 
@@ -389,6 +406,16 @@ class Store:
                 )
             except (TypeError, ValueError):
                 t["habit_expired_reschedules"] = 0
+            if t.get("kind") in ("event", "habit") or not t.get("done"):
+                t["done_at"] = None
+            elif t.get("done_at") in (None, ""):
+                # legacy finished task: give it a full day in Finished
+                t["done_at"] = time.time()
+            else:
+                try:
+                    t["done_at"] = float(t["done_at"])
+                except (TypeError, ValueError):
+                    t["done_at"] = time.time()
             t["habit_strength"] = habit_strength(t)
         # legacy repeating tasks migrate to habits; habits are standalone
         for t in items:
@@ -428,7 +455,9 @@ class Store:
         with self.lock:
             changed = False
             removed = {
-                t["id"] for t in self.items if expired(t) or unscheduled_expired(t)
+                t["id"]
+                for t in self.items
+                if expired(t) or unscheduled_expired(t) or finished_expired(t)
             }
             if removed:
                 # promote children of expired tasks so they don't disappear silently
@@ -527,6 +556,7 @@ class Store:
                     "habit_checkoffs": 0,
                     "habit_expired_reschedules": 0,
                     "habit_strength": 0,
+                    "done_at": None,
                     "unscheduled_since": None if scheduled else created,
                 }
                 self.items.append(todo)
@@ -559,6 +589,7 @@ class Store:
                     "habit_checkoffs": 0,
                     "habit_expired_reschedules": 0,
                     "habit_strength": 0,
+                    "done_at": None,
                     "unscheduled_since": None,
                 }
                 self.items.append(todo)
@@ -592,6 +623,7 @@ class Store:
                 "habit_checkoffs": 0,
                 "habit_expired_reschedules": 0,
                 "habit_strength": 0,
+                "done_at": None,
                 "unscheduled_since": None if scheduled else created,
             }
             self.items.append(todo)
@@ -684,6 +716,7 @@ class Store:
                                 )
                             ),
                             "done": False,
+                            "done_at": None,
                         }
                     )
                     if fields.get("done"):
@@ -741,6 +774,7 @@ class Store:
                             "habit_checkoffs": 0,
                             "habit_expired_reschedules": 0,
                             "habit_strength": 0,
+                            "done_at": None,
                             "unscheduled_since": None,
                         }
                     )
@@ -814,6 +848,11 @@ class Store:
                     new["habit_checkoffs"] = 0
                     new["habit_expired_reschedules"] = 0
                     new["habit_strength"] = 0
+                if new.get("done"):
+                    if not todo.get("done") or not todo.get("done_at"):
+                        new["done_at"] = time.time()
+                else:
+                    new["done_at"] = None
                 scheduled_after = bool(new.get("do") or new.get("due"))
                 if scheduled_after:
                     new["unscheduled_since"] = None

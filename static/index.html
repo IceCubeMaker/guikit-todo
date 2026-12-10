@@ -127,9 +127,6 @@
         outline-offset: 3px;
         border-radius: 6px;
       }
-      #clear-done[hidden] {
-        display: none;
-      }
       .subtasks {
         margin-left: 22px;
         padding-left: 10px;
@@ -434,14 +431,6 @@
         <div>
           <div class="gk-h1">To-do</div>
         </div>
-        <button
-          class="gk-btn ghost xs"
-          id="clear-done"
-          title="Remove completed items"
-          aria-label="Clear done"
-        >
-          <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sym-text">Clear done</span>
-        </button>
       </div>
 
       <div id="list" aria-live="polite" data-gk-static></div>
@@ -845,7 +834,8 @@
         }
 
         function deletionCountdown(t) {
-          if (isEvent(t) || t.do || t.due || !t.unscheduled_since) return "";
+          if (isEvent(t) || t.done || t.do || t.due || !t.unscheduled_since)
+            return "";
           var remaining =
             Number(t.unscheduled_since) + UNSCHEDULED_TTL - Date.now() / 1000;
           if (remaining <= 0) return "0d";
@@ -890,6 +880,23 @@
           return !visibleTodos.some(function (x) {
             return x.id === t.parent;
           });
+        }
+
+        function parentOfVisible(t) {
+          if (!t.parent) return null;
+          return (
+            visibleTodos.find(function (x) {
+              return x.id === t.parent;
+            }) || null
+          );
+        }
+
+        function finishedExpired(t) {
+          return (
+            !!t.done &&
+            !!t.done_at &&
+            Date.now() / 1000 - Number(t.done_at) >= 86400
+          );
         }
 
         function scheduledToday(t) {
@@ -974,11 +981,13 @@
           );
         }
 
-        function rowHTML(t, depth) {
+        function rowHTML(t, depth, finishedMode) {
           if (isEvent(t)) return eventRowHTML(t);
           if (isHabit(t)) return habitRowHTML(t);
           depth = depth || 0;
-          var kids = childrenOf(t.id);
+          var kids = childrenOf(t.id).filter(function (c) {
+            return finishedMode ? c.done : !c.done;
+          });
           var blocked =
             !t.done &&
             (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t));
@@ -1020,7 +1029,7 @@
               : "") +
             deleteChipHTML(t) +
             "</div>" +
-            (scheduledToday(t)
+            (scheduledToday(t) && !finishedMode && !t.done
               ? '<button class="gk-btn ghost xs reschedule" type="button" aria-label="Reschedule to next day" title="Reschedule to next day"><span class="reschedule-icon" aria-hidden="true">→</span><span class="reschedule-label">Reschedule</span></button>'
               : "") +
             '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>';
@@ -1031,7 +1040,7 @@
               '">' +
               kids
                 .map(function (c) {
-                  return rowHTML(c, depth + 1);
+                  return rowHTML(c, depth + 1, finishedMode);
                 })
                 .join("") +
               "</div>";
@@ -1047,10 +1056,6 @@
           renderedCount = visible.length;
           renderedStartBlockedIds = startBlockedIds();
           renderedUnscheduledLabels = unscheduledLabels();
-          var done = visible.filter(function (t) {
-            return t.done;
-          }).length;
-          $("clear-done").hidden = done === 0;
 
           if (!visible.length) {
             listEl.innerHTML =
@@ -1066,12 +1071,28 @@
 
           var groups = {},
             order = [];
-          var roots = visible.filter(isRoot);
-          if (searchQuery)
+          var roots = visible.filter(function (t) {
+            if (t.done) return false;
+            var parent = parentOfVisible(t);
+            return !parent || parent.done;
+          });
+          var finishedRoots = visible.filter(function (t) {
+            if (!t.done || isEvent(t) || isHabit(t)) return false;
+            var parent = parentOfVisible(t);
+            return !parent || !parent.done;
+          });
+          var finishedAll = visible.filter(function (t) {
+            return t.done && !isEvent(t) && !isHabit(t);
+          });
+          if (searchQuery) {
             roots = roots.filter(function (t) {
               return subtreeMatches(t);
             });
-          if (searchQuery && !roots.length) {
+            finishedRoots = finishedRoots.filter(function (t) {
+              return subtreeMatches(t);
+            });
+          }
+          if (searchQuery && !roots.length && !finishedRoots.length) {
             listEl.innerHTML =
               '<div class="gk-empty"><span>⌕</span><b>No matches</b><small>Nothing matches “' +
               gk.esc(searchEl.value.trim()) +
@@ -1094,7 +1115,7 @@
             return groups[a].order - groups[b].order;
           });
 
-          listEl.innerHTML = order
+          var groupsHTML = order
             .map(function (key) {
               var g = groups[key];
               g.items.sort(function (a, b) {
@@ -1133,7 +1154,12 @@
               });
               var progressHTML = "";
               if (key === "today" && !searchQuery) {
-                var sectionTasks = withSubtasks(g.items).filter(function (t) {
+                var todayRoots = visible.filter(function (t) {
+                  if (isEvent(t) || isHabit(t)) return false;
+                  if (bucket(t).key !== "today") return false;
+                  return !parentOfVisible(t);
+                });
+                var sectionTasks = withSubtasks(todayRoots).filter(function (t) {
                   return !isEvent(t) && !isHabit(t);
                 });
                 var totalToday = sectionTasks.length;
@@ -1176,6 +1202,26 @@
               );
             })
             .join("");
+
+          var finishedHTML = "";
+          if (finishedRoots.length) {
+            finishedRoots.sort(function (a, b) {
+              return (b.done_at || b.created) - (a.done_at || a.created);
+            });
+            finishedHTML =
+              '<div class="group"><div class="gk-group-title">' +
+              icon("check", "\u2713") +
+              ' Finished <span class="gcount">' +
+              finishedAll.length +
+              '</span></div><div class="gk-card gk-stack">' +
+              finishedRoots
+                .map(function (t) {
+                  return rowHTML(t, 0, true);
+                })
+                .join("") +
+              "</div></div>";
+          }
+          listEl.innerHTML = groupsHTML + finishedHTML;
         }
 
         function load() {
@@ -1517,7 +1563,7 @@
           var parentBlocked = selfId ? reachable(selfId, "parent") : {};
           parentPicker.setContext(
             todos.filter(function (x) {
-              return !isEvent(x);
+              return !isEvent(x) && !isHabit(x);
             }),
             parentBlocked,
             t && t.parent ? t.parent : "",
@@ -1525,7 +1571,7 @@
           var depBlocked = selfId ? reachable(selfId, "depends_on") : {};
           dependencyPicker.setContext(
             todos.filter(function (x) {
-              return !isEvent(x);
+              return !isEvent(x) && !isHabit(x);
             }),
             depBlocked,
             t && t.depends_on ? t.depends_on : "",
@@ -1848,32 +1894,6 @@
           }
         });
 
-        $("clear-done").addEventListener("click", function () {
-          var done = todos.filter(function (t) {
-            return t.done;
-          });
-          if (!done.length) {
-            gk.toast("No completed items");
-            return;
-          }
-          todos = todos.filter(function (t) {
-            return !t.done;
-          });
-          render();
-          Promise.all(
-            done.map(function (t) {
-              return api("DELETE", "/api/todos/" + t.id);
-            }),
-          )
-            .then(function () {
-              gk.toast("Cleared " + done.length);
-            })
-            .catch(function () {
-              gk.toast("Could not clear");
-              load();
-            });
-        });
-
         fillForm(null);
         load();
 
@@ -1885,7 +1905,8 @@
           if (
             left !== renderedCount ||
             todos.some(needsAutoReschedule) ||
-            todos.some(unscheduledExpired)
+            todos.some(unscheduledExpired) ||
+            todos.some(finishedExpired)
           )
             load();
           else if (

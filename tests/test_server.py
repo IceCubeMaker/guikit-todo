@@ -849,6 +849,56 @@ class ApiTest(unittest.TestCase):
         self.assertIsNone(by_text["child of habit"]["parent"])
         self.assertIsNone(by_text["child of habit"]["depends_on"])
 
+    def test_finished_tasks_auto_delete_after_a_day(self):
+        today = datetime.date.today().isoformat()
+        _, t = self.call("POST", "/api/todos", {"text": "x", "do": today})
+        self.assertIsNone(t["done_at"])
+        _, done = self.call("PATCH", "/api/todos/" + t["id"], {"done": True})
+        self.assertTrue(done["done"])
+        self.assertGreater(done["done_at"], 0)
+
+        store = server.Handler.store
+        with store.lock:
+            item = next(x for x in store.items if x["id"] == t["id"])
+            item["done_at"] = datetime.datetime.now().timestamp() - 86399
+            store._save()
+        _, items = self.call("GET", "/api/todos")
+        self.assertIn(t["id"], [x["id"] for x in items])
+
+        with store.lock:
+            item = next(x for x in store.items if x["id"] == t["id"])
+            item["done_at"] = datetime.datetime.now().timestamp() - 86401
+            store._save()
+        _, items = self.call("GET", "/api/todos")
+        self.assertNotIn(t["id"], [x["id"] for x in items])
+
+    def test_uncheck_clears_done_at_and_recheck_resets_it(self):
+        _, t = self.call("POST", "/api/todos", {"text": "x"})
+        _, done = self.call("PATCH", "/api/todos/" + t["id"], {"done": True})
+        first = done["done_at"]
+        _, undone = self.call("PATCH", "/api/todos/" + t["id"], {"done": False})
+        self.assertIsNone(undone["done_at"])
+        _, redone = self.call("PATCH", "/api/todos/" + t["id"], {"done": True})
+        self.assertGreater(redone["done_at"], 0)
+        self.assertGreaterEqual(redone["done_at"], first)
+
+    def test_legacy_done_task_gets_done_at_on_load(self):
+        legacy = [
+            {
+                "id": "cccccccccccc",
+                "text": "old done",
+                "done": True,
+                "created": 1700000000,
+                "do": "2026-12-01",
+                "due": None,
+            }
+        ]
+        with open(self.data, "w", encoding="utf-8") as f:
+            json.dump(legacy, f)
+        items = server.Store(self.data).all()
+        self.assertEqual(len(items), 1)
+        self.assertGreater(items[0]["done_at"], 0)
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:
@@ -861,6 +911,7 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(r.status, 200)
         self.assertIn('id="list"', html)
         self.assertIn('id="task-search"', html)
+        self.assertNotIn('id="clear-done"', html)
         self.assertIn("/guikit.css", html)
 
 

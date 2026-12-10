@@ -22,6 +22,10 @@ Python server that persists items to a JSON file.
   empty); it updates as tasks are checked off.
 - Tasks **expire by default**: once their day (due, else do) has passed they vanish. Untick
   *Disappear when overdue* in the sheet to keep one around.
+- **Finished tasks:** checking a task off moves it to a **Finished** section at the bottom
+  (most recently finished first; unchecking returns it). Finished tasks are auto-deleted
+  **1 day** after completion (`done_at`); there is no manual clear button. The Today progress
+  bar still counts today's finished tasks.
 - **Unscheduled cleanup:** a task with neither *Do* nor *Due* is auto-deleted after **7 days**
   unscheduled. `unscheduled_since` tracks when it became unscheduled; scheduling clears it;
   removing the last date restarts it. The server prunes on read; an open page re-checks.
@@ -93,7 +97,7 @@ deploy/              systemd unit used to host it on franz2
 A task is `{id, text, done, created, kind, start, do, due, expire, parent, depends_on, repeat_days,
 repeat_from_completion, auto_reschedule, allow_in_advance, unscheduled_since, habit_checkoffs,
 habit_expired_reschedules, habit_strength, event_date, end_date, start_time, end_time, location,
-notes}`; `kind` is `task` (default), `event`, or `habit` (habits require `repeat_days`, scheduled on
+notes, done_at}` (`done_at` is set when a task is checked off, cleared on uncheck); `kind` is `task` (default), `event`, or `habit` (habits require `repeat_days`, scheduled on
 `due` else `do`); `start`/`do`/`due`/`event_date`/`end_date` are
 `YYYY-MM-DD` strings or `null`, `start_time`/`end_time` are `HH:MM` or `null`.
 `start` blocks checking off before that date; `expire` (default `true`) makes it vanish once its
