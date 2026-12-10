@@ -68,6 +68,32 @@ class ApiTest(unittest.TestCase):
         )
         self.assertEqual(self.call("DELETE", "/api/todos/doesnotexist")[0], 404)
 
+    def test_dates(self):
+        status, todo = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "dated", "do": "2026-12-11", "due": "2026-12-15"},
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual((todo["do"], todo["due"]), ("2026-12-11", "2026-12-15"))
+
+        status, updated = self.call(
+            "PATCH", "/api/todos/" + todo["id"], {"do": None, "due": "2027-01-02"}
+        )
+        self.assertEqual(
+            (status, updated["do"], updated["due"]), (200, None, "2027-01-02")
+        )
+
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "due": "tomorrow"})[0], 400
+        )
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "due": "2026-13-40"})[0], 400
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + todo["id"], {"due": "nope"})[0], 400
+        )
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

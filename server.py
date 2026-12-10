@@ -6,6 +6,7 @@ Stdlib only; run with `python3 server.py [--host H] [--port P] [--data PATH]`.
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -25,6 +26,21 @@ TYPES = {
     ".json": "application/json",
 }
 TODO_RE = re.compile(r"^/api/todos(?:/([0-9a-f]{8,}))?$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def clean_date(value):
+    """Validate a `YYYY-MM-DD` date (or empty/None -> None); raise ValueError otherwise."""
+    if value in (None, ""):
+        return None
+    value = str(value)
+    if not DATE_RE.match(value):
+        raise ValueError("dates must be YYYY-MM-DD")
+    try:
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("invalid date")
+    return value
 
 
 class Store:
@@ -54,7 +70,7 @@ class Store:
         with self.lock:
             return list(self.items)
 
-    def add(self, text):
+    def add(self, text, do=None, due=None):
         text = (text or "").strip()
         if not text:
             raise ValueError("empty text")
@@ -64,6 +80,8 @@ class Store:
                 "text": text,
                 "done": False,
                 "created": time.time(),
+                "do": clean_date(do),
+                "due": clean_date(due),
             }
             self.items.append(todo)
             self._save()
@@ -77,6 +95,9 @@ class Store:
                         todo["text"] = str(fields["text"]).strip()
                     if "done" in fields:
                         todo["done"] = bool(fields["done"])
+                    for key in ("do", "due"):
+                        if key in fields:
+                            todo[key] = clean_date(fields[key])
                     self._save()
                     return todo
         return None
@@ -167,16 +188,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = self.path.split("?", 1)[0]
         if path == "/api/todos":
+            body = self._body()
             try:
-                return self._json(self.store.add(self._body().get("text")), 201)
-            except ValueError:
-                return self._json({"error": "text is required"}, 400)
+                created = self.store.add(
+                    body.get("text"), body.get("do"), body.get("due")
+                )
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
+            return self._json(created, 201)
         return self._json({"error": "not found"}, 404)
 
     def do_PATCH(self):
         m = TODO_RE.match(self.path.split("?", 1)[0])
         if m and m.group(1):
-            todo = self.store.update(m.group(1), self._body())
+            try:
+                todo = self.store.update(m.group(1), self._body())
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
             return (
                 self._json(todo, 200)
                 if todo

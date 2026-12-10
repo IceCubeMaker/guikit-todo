@@ -34,15 +34,75 @@
       }
       form.add {
         display: flex;
-        align-items: center;
-        gap: 12px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
       }
-      form.add .gk-field {
+      .addrow {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .addrow #new-text {
         flex: 1;
         min-width: 0;
       }
+      .datefields {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .dfield {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--gk-sub);
+        font-size: calc(13px * var(--gk-font-k, 1));
+      }
+      .dfield input {
+        width: 148px;
+      }
       #list {
-        gap: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .group .gk-group-title {
+        display: flex;
+        justify-content: space-between;
+        margin: 0 4px 6px;
+      }
+      .gcount {
+        color: var(--gk-dim);
+        font-variant-numeric: tabular-nums;
+      }
+      .meta {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .meta .do {
+        color: var(--gk-accent2);
+      }
+      .meta .due {
+        color: var(--gk-info);
+      }
+      .meta .due.bad {
+        color: var(--gk-error);
+      }
+      .meta .muted {
+        color: var(--gk-dim);
+      }
+      .editrow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 2px 14px 12px;
+      }
+      .editrow[hidden] {
+        display: none;
       }
       #list .gk-li .del {
         margin-left: 4px;
@@ -86,13 +146,33 @@
       </div>
 
       <form class="gk-card add" id="add-form" autocomplete="off">
-        <input
-          class="gk-field"
-          id="new-text"
-          placeholder="What needs doing?"
-          aria-label="New to-do"
-        />
-        <button class="gk-btn primary" type="submit">Add</button>
+        <div class="addrow">
+          <input
+            class="gk-field"
+            id="new-text"
+            placeholder="What needs doing?"
+            aria-label="New to-do"
+          />
+          <button class="gk-btn primary" type="submit">Add</button>
+        </div>
+        <div class="datefields">
+          <label class="dfield"
+            ><span>Do</span
+            ><input
+              class="gk-field"
+              id="new-do"
+              type="date"
+              aria-label="Do date"
+          /></label>
+          <label class="dfield"
+            ><span>Due</span
+            ><input
+              class="gk-field"
+              id="new-due"
+              type="date"
+              aria-label="Due date"
+          /></label>
+        </div>
       </form>
 
       <div class="gk-filters" id="filters">
@@ -107,7 +187,7 @@
         </button>
       </div>
 
-      <div class="gk-card gk-stack" id="list" aria-live="polite"></div>
+      <div id="list" aria-live="polite"></div>
 
       <div class="foot">
         <span class="gk-caption"
@@ -127,7 +207,9 @@
           return document.getElementById(id);
         };
         var listEl = $("list"),
-          input = $("new-text");
+          input = $("new-text"),
+          doInput = $("new-do"),
+          dueInput = $("new-due");
 
         function api(method, path, body) {
           return fetch(path, {
@@ -143,13 +225,119 @@
           });
         }
 
-        function when(ts) {
-          var d = new Date(ts * 1000),
-            now = new Date();
-          var sameDay = d.toDateString() === now.toDateString();
-          return sameDay
-            ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            : d.toLocaleDateString([], { month: "short", day: "numeric" });
+        var DAY = 86400000;
+
+        function today() {
+          var n = new Date();
+          return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+        }
+
+        function parseDate(s) {
+          if (!s) return null;
+          var p = s.split("-");
+          return new Date(+p[0], +p[1] - 1, +p[2]);
+        }
+
+        function dayDelta(s) {
+          var d = parseDate(s);
+          return d ? Math.round((d - today()) / DAY) : null;
+        }
+
+        function dayLabel(s) {
+          return parseDate(s).toLocaleDateString(undefined, {
+            weekday: "long",
+            day: "numeric",
+            month: "short",
+          });
+        }
+
+        function shortDate(s) {
+          return parseDate(s).toLocaleDateString(undefined, {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+          });
+        }
+
+        // The task's day: when it is due, else the day you plan to do it.
+        function taskDate(t) {
+          return t.due || t.do || null;
+        }
+
+        // Which date bucket a task belongs to; order sorts the buckets.
+        function bucket(t) {
+          var s = taskDate(t);
+          if (!s) return { key: "none", label: "No date", order: 1e9 };
+          var d = dayDelta(s);
+          if (d < 0) {
+            return t.done
+              ? { key: "earlier", label: "Earlier", order: -1 }
+              : { key: "overdue", label: "Overdue", order: -2 };
+          }
+          if (d === 0) return { key: "today", label: "Today", order: 0 };
+          if (d === 1) return { key: "tomorrow", label: "Tomorrow", order: 1 };
+          if (d < 7) return { key: "d" + d, label: dayLabel(s), order: d };
+          if (d < 14) return { key: "w1", label: "Next week", order: 7 };
+          if (d < 21) return { key: "w2", label: "In 2 weeks", order: 14 };
+          if (d < 28) return { key: "w3", label: "In 3 weeks", order: 21 };
+          if (d < 58) return { key: "m1", label: "In a month", order: 28 };
+          if (d < 88) return { key: "m2", label: "In 2 months", order: 58 };
+          if (d < 118) return { key: "m3", label: "In 3 months", order: 88 };
+          if (d < 148) return { key: "m4", label: "In 4 months", order: 118 };
+          if (d < 178) return { key: "m5", label: "In 5 months", order: 148 };
+          if (d < 365)
+            return { key: "hy", label: "In half a year", order: 200 };
+          if (d < 730) return { key: "y1", label: "In a year", order: 400 };
+          var years = Math.round(d / 365.25);
+          return {
+            key: "y" + years,
+            label: "In " + years + " years",
+            order: 500 + years,
+          };
+        }
+
+        function rowHTML(t) {
+          var overdue = !t.done && t.due && dayDelta(t.due) < 0;
+          var meta = [];
+          if (t.do)
+            meta.push('<span class="do">▸ do ' + shortDate(t.do) + "</span>");
+          if (t.due)
+            meta.push(
+              '<span class="due' +
+                (overdue ? " bad" : "") +
+                '">⚑ due ' +
+                shortDate(t.due) +
+                "</span>",
+            );
+          if (!t.do && !t.due) meta.push('<span class="muted">No date</span>');
+          return (
+            '<div class="gk-li' +
+            (t.done ? " done" : "") +
+            '" data-id="' +
+            t.id +
+            '">' +
+            '<label class="gk-check" aria-label="Toggle done"><input type="checkbox"' +
+            (t.done ? " checked" : "") +
+            "><i></i></label>" +
+            '<div class="gk-li-main"><b>' +
+            gk.esc(t.text) +
+            '</b><small class="meta">' +
+            meta.join("") +
+            "</small></div>" +
+            '<button class="gk-btn ghost xs edit" aria-label="Edit dates" title="Edit dates">✎</button>' +
+            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>' +
+            '<div class="editrow" data-id="' +
+            t.id +
+            '" hidden>' +
+            '<label class="dfield"><span>Do</span><input class="gk-field" type="date" data-k="do" value="' +
+            (t.do || "") +
+            '"></label>' +
+            '<label class="dfield"><span>Due</span><input class="gk-field" type="date" data-k="due" value="' +
+            (t.due || "") +
+            '"></label>' +
+            '<button class="gk-btn tonal xs save">Save</button>' +
+            '<button class="gk-btn ghost xs clear-dates">Clear</button></div>'
+          );
         }
 
         function render() {
@@ -181,23 +369,39 @@
               "</small></div>";
             return;
           }
-          listEl.innerHTML = shown
-            .map(function (t) {
+          var groups = {},
+            order = [];
+          shown.forEach(function (t) {
+            var b = bucket(t);
+            if (!groups[b.key]) {
+              groups[b.key] = { label: b.label, order: b.order, items: [] };
+              order.push(b.key);
+            }
+            groups[b.key].items.push(t);
+          });
+          order.sort(function (a, b) {
+            return groups[a].order - groups[b].order;
+          });
+
+          listEl.innerHTML = order
+            .map(function (key) {
+              var g = groups[key];
+              g.items.sort(function (a, b) {
+                var da = parseDate(taskDate(a)),
+                  db = parseDate(taskDate(b));
+                var ta = da ? da.getTime() : Infinity,
+                  tb = db ? db.getTime() : Infinity;
+                return ta - tb || a.created - b.created;
+              });
               return (
-                '<div class="gk-li' +
-                (t.done ? " done" : "") +
-                '" data-id="' +
-                t.id +
-                '">' +
-                '<label class="gk-check" aria-label="Toggle done"><input type="checkbox"' +
-                (t.done ? " checked" : "") +
-                "><i></i></label>" +
-                '<div class="gk-li-main"><b>' +
-                gk.esc(t.text) +
-                "</b><small>" +
-                when(t.created) +
-                "</small></div>" +
-                '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>'
+                '<div class="group"><div class="gk-group-title">' +
+                gk.esc(g.label) +
+                ' <span class="gcount">' +
+                g.items.length +
+                "</span></div>" +
+                '<div class="gk-card gk-stack">' +
+                g.items.map(rowHTML).join("") +
+                "</div></div>"
               );
             })
             .join("");
@@ -222,8 +426,13 @@
             input.focus();
             return;
           }
+          var body = { text: text };
+          if (doInput.value) body.do = doInput.value;
+          if (dueInput.value) body.due = dueInput.value;
           input.value = "";
-          api("POST", "/api/todos", { text: text })
+          doInput.value = "";
+          dueInput.value = "";
+          api("POST", "/api/todos", body)
             .then(function (t) {
               todos.push(t);
               render();
@@ -252,10 +461,66 @@
         });
 
         listEl.addEventListener("click", function (e) {
+          var edit = e.target.closest(".edit");
+          if (edit) {
+            var ed = edit.closest(".gk-li").nextElementSibling;
+            if (ed && ed.classList.contains("editrow")) ed.hidden = !ed.hidden;
+            return;
+          }
+
+          var save = e.target.closest(".save");
+          if (save) {
+            var editor = save.closest(".editrow"),
+              sid = editor.dataset.id,
+              body = {};
+            [].forEach.call(
+              editor.querySelectorAll("input[data-k]"),
+              function (el) {
+                body[el.dataset.k] = el.value || null;
+              },
+            );
+            api("PATCH", "/api/todos/" + sid, body)
+              .then(function (t) {
+                var old = todos.filter(function (x) {
+                  return x.id === sid;
+                })[0];
+                if (old) {
+                  old.do = t.do;
+                  old.due = t.due;
+                }
+                render();
+                gk.toast("Dates saved");
+              })
+              .catch(function () {
+                gk.toast("Could not save dates");
+              });
+            return;
+          }
+
+          var clear = e.target.closest(".clear-dates");
+          if (clear) {
+            var cid = clear.closest(".editrow").dataset.id;
+            api("PATCH", "/api/todos/" + cid, { do: null, due: null })
+              .then(function () {
+                var old = todos.filter(function (x) {
+                  return x.id === cid;
+                })[0];
+                if (old) {
+                  old.do = null;
+                  old.due = null;
+                }
+                render();
+                gk.toast("Dates cleared");
+              })
+              .catch(function () {
+                gk.toast("Could not clear dates");
+              });
+            return;
+          }
+
           var btn = e.target.closest(".del");
           if (!btn) return;
-          var row = btn.closest(".gk-li"),
-            id = row.dataset.id;
+          var id = btn.closest(".gk-li").dataset.id;
           todos = todos.filter(function (x) {
             return x.id !== id;
           });
