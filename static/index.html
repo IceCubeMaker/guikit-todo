@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>To-do</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link id="gk-css" rel="stylesheet" href="/guikit.css" />
+    <script src="/guikit.js" defer></script>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: var(--gk-bg);
+        color: var(--gk-fg);
+        font:
+          calc(15px * var(--gk-font-k, 1)) / 1.5 system-ui,
+          sans-serif;
+      }
+      .wrap {
+        max-width: 680px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .head .gk-h1 {
+        margin: 0;
+      }
+      form.add {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      form.add .gk-field {
+        flex: 1;
+        min-width: 0;
+      }
+      #list {
+        gap: 4px;
+      }
+      #list .gk-li .del {
+        margin-left: 4px;
+      }
+      #list .gk-li.done .gk-li-main b {
+        color: var(--gk-sub);
+        text-decoration: line-through;
+      }
+      #list .gk-li-main small {
+        font-variant-numeric: tabular-nums;
+      }
+      .foot {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        color: var(--gk-sub);
+      }
+      @media (max-width: 520px) {
+        .foot .keyhint {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body class="gk">
+    <div class="wrap">
+      <div class="head">
+        <div>
+          <div class="gk-h1">To-do</div>
+          <div class="gk-caption" id="summary">Loading…</div>
+        </div>
+        <button
+          class="gk-btn ghost xs"
+          id="clear-done"
+          title="Remove completed items"
+        >
+          Clear done
+        </button>
+      </div>
+
+      <form class="gk-card add" id="add-form" autocomplete="off">
+        <input
+          class="gk-field"
+          id="new-text"
+          placeholder="What needs doing?"
+          aria-label="New to-do"
+        />
+        <button class="gk-btn primary" type="submit">Add</button>
+      </form>
+
+      <div class="gk-filters" id="filters">
+        <button class="gk-chip" data-filter="all" aria-pressed="true">
+          All <b id="c-all">0</b>
+        </button>
+        <button class="gk-chip" data-filter="active">
+          Active <b id="c-active">0</b>
+        </button>
+        <button class="gk-chip" data-filter="done">
+          Done <b id="c-done">0</b>
+        </button>
+      </div>
+
+      <div class="gk-card gk-stack" id="list" aria-live="polite"></div>
+
+      <div class="foot">
+        <span class="gk-caption"
+          >Click a switch to complete · items save automatically</span
+        >
+        <span class="gk-caption keyhint"
+          ><span class="gk-kbd">Enter</span> to add</span
+        >
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var filter = "all",
+          todos = [];
+        var $ = function (id) {
+          return document.getElementById(id);
+        };
+        var listEl = $("list"),
+          input = $("new-text");
+
+        function api(method, path, body) {
+          return fetch(path, {
+            method: method,
+            headers: body ? { "Content-Type": "application/json" } : {},
+            body: body ? JSON.stringify(body) : undefined,
+          }).then(function (r) {
+            return r.ok
+              ? r.json()
+              : r.json().then(function (e) {
+                  throw e;
+                });
+          });
+        }
+
+        function when(ts) {
+          var d = new Date(ts * 1000),
+            now = new Date();
+          var sameDay = d.toDateString() === now.toDateString();
+          return sameDay
+            ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : d.toLocaleDateString([], { month: "short", day: "numeric" });
+        }
+
+        function render() {
+          var active = todos.filter(function (t) {
+            return !t.done;
+          }).length;
+          var done = todos.length - active;
+          $("c-all").textContent = todos.length;
+          $("c-active").textContent = active;
+          $("c-done").textContent = done;
+          $("summary").textContent = todos.length
+            ? active
+              ? active + " left"
+              : "All done"
+            : "Nothing yet";
+
+          var shown = todos.filter(function (t) {
+            return filter === "all" || (filter === "done") === t.done;
+          });
+
+          if (!shown.length) {
+            listEl.innerHTML =
+              '<div class="gk-empty"><span>◌</span><b>' +
+              (todos.length ? "Nothing here" : "No to-dos yet") +
+              "</b><small>" +
+              (todos.length
+                ? "Try another filter."
+                : "Add your first item above.") +
+              "</small></div>";
+            return;
+          }
+          listEl.innerHTML = shown
+            .map(function (t) {
+              return (
+                '<div class="gk-li' +
+                (t.done ? " done" : "") +
+                '" data-id="' +
+                t.id +
+                '">' +
+                '<label class="gk-switch" aria-label="Toggle done"><input type="checkbox" role="switch"' +
+                (t.done ? " checked" : "") +
+                "><i></i></label>" +
+                '<div class="gk-li-main"><b>' +
+                gk.esc(t.text) +
+                "</b><small>" +
+                when(t.created) +
+                "</small></div>" +
+                '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>'
+              );
+            })
+            .join("");
+        }
+
+        function load() {
+          api("GET", "/api/todos")
+            .then(function (data) {
+              todos = data;
+              render();
+            })
+            .catch(function () {
+              $("summary").textContent = "Could not load to-dos";
+            });
+        }
+
+        $("add-form").addEventListener("submit", function (e) {
+          e.preventDefault();
+          var text = input.value.trim();
+          if (!text) {
+            gk.toast("Type something first");
+            input.focus();
+            return;
+          }
+          input.value = "";
+          api("POST", "/api/todos", { text: text })
+            .then(function (t) {
+              todos.push(t);
+              render();
+              gk.toast("Added");
+            })
+            .catch(function () {
+              gk.toast("Could not add");
+              input.value = text;
+            });
+        });
+
+        listEl.addEventListener("change", function (e) {
+          var row = e.target.closest(".gk-li");
+          if (!row || e.target.type !== "checkbox") return;
+          var id = row.dataset.id,
+            done = e.target.checked;
+          var t = todos.filter(function (x) {
+            return x.id === id;
+          })[0];
+          if (t) t.done = done;
+          render();
+          api("PATCH", "/api/todos/" + id, { done: done }).catch(function () {
+            gk.toast("Could not save");
+            load();
+          });
+        });
+
+        listEl.addEventListener("click", function (e) {
+          var btn = e.target.closest(".del");
+          if (!btn) return;
+          var row = btn.closest(".gk-li"),
+            id = row.dataset.id;
+          todos = todos.filter(function (x) {
+            return x.id !== id;
+          });
+          render();
+          api("DELETE", "/api/todos/" + id)
+            .then(function () {
+              gk.toast("Deleted");
+            })
+            .catch(function () {
+              gk.toast("Could not delete");
+              load();
+            });
+        });
+
+        $("filters").addEventListener("click", function (e) {
+          var b = e.target.closest("[data-filter]");
+          if (!b) return;
+          filter = b.dataset.filter;
+          [].forEach.call(this.querySelectorAll("[data-filter]"), function (x) {
+            x.setAttribute("aria-pressed", x === b ? "true" : "false");
+          });
+          render();
+        });
+
+        $("clear-done").addEventListener("click", function () {
+          var done = todos.filter(function (t) {
+            return t.done;
+          });
+          if (!done.length) {
+            gk.toast("No completed items");
+            return;
+          }
+          todos = todos.filter(function (t) {
+            return !t.done;
+          });
+          render();
+          Promise.all(
+            done.map(function (t) {
+              return api("DELETE", "/api/todos/" + t.id);
+            }),
+          )
+            .then(function () {
+              gk.toast("Cleared " + done.length);
+            })
+            .catch(function () {
+              gk.toast("Could not clear");
+              load();
+            });
+        });
+
+        load();
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""guikit-todo: a small to-do list web app (guikit web layer) with a JSON-file API.
+
+Serves the static app from ./static and a tiny REST API backed by ./data/todos.json.
+Stdlib only; run with `python3 server.py [--host H] [--port P] [--data PATH]`.
+"""
+
+import argparse
+import json
+import os
+import re
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(HERE, "static")
+TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".json": "application/json",
+}
+TODO_RE = re.compile(r"^/api/todos(?:/([0-9a-f]{8,}))?$")
+
+
+class Store:
+    """Thread-safe list of to-dos persisted as a JSON array (atomic replace)."""
+
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.items = self._load()
+
+    def _load(self):
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                data = json.load(f)
+            return [t for t in data if isinstance(t, dict) and "id" in t]
+        except (OSError, ValueError):
+            return []
+
+    def _save(self):
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.items, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, self.path)
+
+    def all(self):
+        with self.lock:
+            return list(self.items)
+
+    def add(self, text):
+        text = (text or "").strip()
+        if not text:
+            raise ValueError("empty text")
+        with self.lock:
+            todo = {
+                "id": uuid.uuid4().hex[:12],
+                "text": text,
+                "done": False,
+                "created": time.time(),
+            }
+            self.items.append(todo)
+            self._save()
+            return todo
+
+    def update(self, tid, fields):
+        with self.lock:
+            for todo in self.items:
+                if todo["id"] == tid:
+                    if "text" in fields and str(fields["text"]).strip():
+                        todo["text"] = str(fields["text"]).strip()
+                    if "done" in fields:
+                        todo["done"] = bool(fields["done"])
+                    self._save()
+                    return todo
+        return None
+
+    def delete(self, tid):
+        with self.lock:
+            for i, todo in enumerate(self.items):
+                if todo["id"] == tid:
+                    self.items.pop(i)
+                    self._save()
+                    return True
+        return False
+
+
+class Handler(BaseHTTPRequestHandler):
+    store = None
+    server_version = "guikit-todo"
+
+    def log_message(self, fmt, *args):  # quiet, one line per request
+        print("%s %s" % (self.address_string(), fmt % args), flush=True)
+
+    # ── helpers ─────────────────────────────────────────────────────────────
+    def _json(self, obj, status=200):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _body(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if not length:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            return {}
+
+    def _file(self, rel):
+        if rel in ("/", ""):
+            rel = "/index.html"
+        path = os.path.realpath(os.path.join(STATIC, rel.lstrip("/")))
+        if not path.startswith(os.path.realpath(STATIC) + os.sep) or not os.path.isfile(
+            path
+        ):
+            return self._json({"error": "not found"}, 404)
+        ctype = TYPES.get(os.path.splitext(path)[1], "application/octet-stream")
+        with open(path, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+
+    # ── verbs ───────────────────────────────────────────────────────────────
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        if path == "/guikit/stamp":
+            # live reload hook the guikit web layer polls; changes when the CSS is rebuilt
+            try:
+                stamp = str(int(os.path.getmtime(os.path.join(STATIC, "guikit.css"))))
+            except OSError:
+                stamp = "0"
+            body = stamp.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return self.wfile.write(body)
+        m = TODO_RE.match(path)
+        if m:
+            todos = self.store.all()
+            if m.group(1):
+                hit = next((t for t in todos if t["id"] == m.group(1)), None)
+                return (
+                    self._json(hit, 200)
+                    if hit
+                    else self._json({"error": "no such todo"}, 404)
+                )
+            return self._json(todos)
+        return self._file(path)
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if path == "/api/todos":
+            try:
+                return self._json(self.store.add(self._body().get("text")), 201)
+            except ValueError:
+                return self._json({"error": "text is required"}, 400)
+        return self._json({"error": "not found"}, 404)
+
+    def do_PATCH(self):
+        m = TODO_RE.match(self.path.split("?", 1)[0])
+        if m and m.group(1):
+            todo = self.store.update(m.group(1), self._body())
+            return (
+                self._json(todo, 200)
+                if todo
+                else self._json({"error": "no such todo"}, 404)
+            )
+        return self._json({"error": "not found"}, 404)
+
+    def do_DELETE(self):
+        m = TODO_RE.match(self.path.split("?", 1)[0])
+        if m and m.group(1):
+            ok = self.store.delete(m.group(1))
+            return self._json(
+                {"deleted": True} if ok else {"error": "no such todo"},
+                200 if ok else 404,
+            )
+        return self._json({"error": "not found"}, 404)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="guikit-todo server")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8470)
+    ap.add_argument("--data", default=os.path.join(HERE, "data", "todos.json"))
+    args = ap.parse_args()
+
+    Handler.store = Store(args.data)
+    httpd = ThreadingHTTPServer((args.host, args.port), Handler)
+    print(
+        "guikit-todo on http://%s:%d  (data: %s)" % (args.host, args.port, args.data),
+        flush=True,
+    )
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

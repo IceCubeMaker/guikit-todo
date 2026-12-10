@@ -1,0 +1,16 @@
+[Unit]
+Description=guikit-todo to-do list web app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=franz
+Group=franz
+WorkingDirectory=/home/franz/guikit-todo
+ExecStart=/usr/bin/python3 /home/franz/guikit-todo/server.py --host 127.0.0.1 --port 8470 --data /home/franz/guikit-todo/data/todos.json
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
