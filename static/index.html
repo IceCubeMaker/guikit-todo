@@ -852,26 +852,16 @@
         var drag = null;
 
         function clearDropMarks() {
-          listEl
-            .querySelectorAll(".drop-before,.drop-after,.drop-inside,.dragging")
-            .forEach(function (el) {
-              el.classList.remove(
-                "drop-before",
-                "drop-after",
-                "drop-inside",
-                "dragging",
-              );
-            });
+          listEl.querySelectorAll
+            ?.(".drop-before,.drop-after,.drop-inside,.dragging")
+            ?.forEach(function (el) { el.classList.remove("drop-before","drop-after","drop-inside","dragging"); });
         }
 
         function rootOf(t) {
-          var cur = t,
-            seen = {};
+          var cur = t, seen = {};
           while (cur && cur.parent && !seen[cur.id]) {
             seen[cur.id] = true;
-            var p = todos.find(function (x) {
-              return x.id === cur.parent;
-            });
+            var p = todos.find(function (x) { return x.id === cur.parent; });
             if (!p) break;
             cur = p;
           }
@@ -879,18 +869,14 @@
         }
 
         function sameBlock(a, b) {
-          var ra = rootOf(a),
-            rb = rootOf(b);
+          var ra = rootOf(a), rb = rootOf(b);
           if (!ra || !rb) return false;
           if (!isRoot(ra) || !isRoot(rb)) return false;
           return bucket(ra).key === bucket(rb).key;
         }
 
         function isDescendantId(id, maybeAncestorId) {
-          // is maybeAncestorId a descendant of id? (can't drop onto own descendant)
-          var kids = todos.filter(function (t) {
-            return t.parent === id;
-          });
+          var kids = todos.filter(function (t) { return t.parent === id; });
           for (var i = 0; i < kids.length; i++) {
             if (kids[i].id === maybeAncestorId) return true;
             if (isDescendantId(kids[i].id, maybeAncestorId)) return true;
@@ -912,51 +898,27 @@
           return { id: id, row: row, mode: mode };
         }
 
-        function applyDrop(target) {
-          var moved = todos.find(function (t) {
-            return t.id === drag.id;
-          });
-          var over = todos.find(function (t) {
-            return t.id === target.id;
-          });
+        function applyDrop(dragState, target) {
+          var moved = todos.find(function (t) { return t.id === dragState.id; });
+          var over = todos.find(function (t) { return t.id === target.id; });
           if (!moved || !over) return Promise.resolve();
 
           if (target.mode === "inside") {
-            // make subtask of target
             if (over.id === moved.id) return Promise.resolve();
-            var kids = todos.filter(function (t) {
-              return t.parent === over.id && t.id !== moved.id;
-            });
-            var order = kids.length
-              ? Math.max.apply(
-                  null,
-                  kids.map(function (t) {
-                    return t.order || 0;
-                  }),
-                ) + 1
-              : 0;
-            return api("PATCH", "/api/todos/" + moved.id, {
-              parent: over.id,
-              order: order,
-            });
+            var kids = todos.filter(function (t) { return t.parent === over.id && t.id !== moved.id; });
+            var order = kids.length ? Math.max.apply(null, kids.map(function (t) { return t.order || 0; })) + 1 : 0;
+            return api("PATCH", "/api/todos/" + moved.id, { parent: over.id, order: order });
           }
 
-          // before/after: become sibling of target (same parent)
           var newParent = over.parent || null;
-          // only reorder within same block for roots
           if (!newParent) {
-            if (bucket(moved).key !== bucket(over).key)
-              return Promise.resolve();
+            if (bucket(moved).key !== bucket(over).key) return Promise.resolve();
           }
 
           var siblings = todos
-            .filter(function (t) {
-              return (t.parent || null) === newParent && t.id !== moved.id;
-            })
-            .sort(byOrder);
-          var overIdx = siblings.findIndex(function (t) {
-            return t.id === over.id;
-          });
+            .filter(function (t) { return (t.parent || null) === newParent && t.id !== moved.id; })
+            .sort(function (a, b) { return (a.order || 0) - (b.order || 0) || a.created - b.created; });
+          var overIdx = siblings.findIndex(function (t) { return t.id === over.id; });
           if (overIdx < 0) overIdx = siblings.length - 1;
           var insertIdx = target.mode === "before" ? overIdx : overIdx + 1;
           siblings.splice(insertIdx, 0, moved);
@@ -979,23 +941,15 @@
           );
         }
 
-        function startDrag(id, pointerId, startX, startY) {
+        function startDrag(id, startX, startY) {
           var row = listEl.querySelector('.gk-li[data-id="' + id + '"]');
           if (!row) return;
-          drag = {
-            id: id,
-            pointerId: pointerId,
-            startX: startX,
-            startY: startY,
-            active: false,
-            row: row,
-          };
+          drag = { id: id, startX: startX, startY: startY, active: false, row: row };
         }
 
         function onDragMove(e) {
-          if (!drag || e.pointerId !== drag.pointerId) return;
-          var dx = e.clientX - drag.startX,
-            dy = e.clientY - drag.startY;
+          if (!drag) return;
+          var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
           if (!drag.active) {
             if (Math.sqrt(dx * dx + dy * dy) < 8) return;
             drag.active = true;
@@ -1012,16 +966,14 @@
         }
 
         function endDrag(e) {
-          if (!drag || e.pointerId !== drag.pointerId) return;
+          if (!drag) return;
           var target = drag.active ? drag.target : null;
-          var movedId = drag.id;
+          var dragState = drag;
           clearDropMarks();
           drag = null;
           if (target) {
-            applyDrop(target)
-              .then(function () {
-                load();
-              })
+            applyDrop(dragState, target)
+              .then(function () { load(); })
               .catch(function (err) {
                 gk.toast((err && err.error) || "Could not move task");
                 load();
@@ -1029,28 +981,40 @@
           }
         }
 
-        listEl.addEventListener("pointerdown", function (e) {
+        // mouse events (desktop)
+        listEl.addEventListener("mousedown", function (e) {
           var handle = e.target.closest(".drag-handle");
           if (!handle) return;
           var row = handle.closest(".gk-li[data-id]");
           if (!row) return;
           e.preventDefault();
-          startDrag(
-            row.getAttribute("data-id"),
-            e.pointerId,
-            e.clientX,
-            e.clientY,
-          );
-          handle.setPointerCapture && handle.setPointerCapture(e.pointerId);
+          startDrag(row.getAttribute("data-id"), e.clientX, e.clientY);
         });
-        listEl.addEventListener("pointermove", onDragMove);
-        listEl.addEventListener("pointerup", endDrag);
-        listEl.addEventListener("pointercancel", function (e) {
-          if (drag && e.pointerId === drag.pointerId) {
-            clearDropMarks();
-            drag = null;
-          }
+        document.addEventListener("mousemove", onDragMove);
+        document.addEventListener("mouseup", endDrag);
+
+        // touch events (mobile)
+        listEl.addEventListener("touchstart", function (e) {
+          var handle = e.target.closest(".drag-handle");
+          if (!handle) return;
+          var row = handle.closest(".gk-li[data-id]");
+          if (!row) return;
+          e.preventDefault();
+          var touch = e.touches[0];
+          startDrag(row.getAttribute("data-id"), touch.clientX, touch.clientY);
         });
+        document.addEventListener("touchmove", function (e) {
+          if (!drag) return;
+          var touch = e.touches[0];
+          onDragMove({ clientX: touch.clientX, clientY: touch.clientY });
+        });
+        document.addEventListener("touchend", endDrag);
+        document.addEventListener("touchcancel", function (e) {
+          if (drag) { clearDropMarks(); drag = null; }
+        });
+
+        listEl.style.touchAction = "none";
+        listEl.style.userSelect = "none";
 
         fillForm(null);
         load();
