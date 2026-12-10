@@ -88,6 +88,8 @@
         width: 100%;
         max-width: 680px;
         box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
         padding: 6px 16px calc(12px + env(safe-area-inset-bottom, 0px));
         background: var(--gk-panel);
         border: 1px solid color-mix(in srgb, var(--gk-border) 70%, transparent);
@@ -99,6 +101,7 @@
       }
       .grabber {
         display: block;
+        order: -1;
         width: 44px;
         height: 4px;
         margin: 4px auto 8px;
@@ -109,6 +112,7 @@
         cursor: pointer;
       }
       .composer {
+        order: 1;
         display: flex;
         gap: 10px;
         align-items: center;
@@ -118,6 +122,7 @@
         min-width: 0;
       }
       .details {
+        order: 0;
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -127,13 +132,13 @@
         transition:
           max-height 0.24s ease,
           opacity 0.16s ease,
-          margin-top 0.24s ease;
+          margin-bottom 0.24s ease;
       }
       .sheet.open .details {
         max-height: var(--details-max, 62vh);
         overflow-y: auto;
         opacity: 1;
-        margin-top: 10px;
+        margin-bottom: 10px;
         padding-bottom: 2px;
       }
       .editgrid {
@@ -466,29 +471,43 @@
           return sheet.classList.contains("open");
         }
 
-        // Keep the sheet above the on-screen keyboard: a fixed bottom element
-        // does not move when only the visual viewport shrinks.
         var vv = window.visualViewport;
 
+        function typing() {
+          var a = document.activeElement;
+          return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
+        }
+
+        // Keep the sheet above the on-screen keyboard while typing. Only lift
+        // when a field is focused: the visual viewport also shrinks for the
+        // browser's own URL bar, which is not a keyboard.
         function fitKeyboard() {
-          if (!vv) return;
-          var gap = Math.max(
-            0,
-            window.innerHeight - vv.height - (vv.offsetTop || 0),
-          );
+          var gap = 0;
+          if (vv) {
+            if (typing()) {
+              gap = Math.max(
+                0,
+                window.innerHeight - vv.height - (vv.offsetTop || 0),
+              );
+            }
+            var max = Math.max(140, vv.height - 150);
+            document.documentElement.style.setProperty(
+              "--details-max",
+              max + "px",
+            );
+          }
           sheet.style.bottom = gap + "px";
-          var max = Math.max(140, vv.height - 150);
-          document.documentElement.style.setProperty(
-            "--details-max",
-            max + "px",
-          );
         }
 
         if (vv) {
           vv.addEventListener("resize", fitKeyboard);
           vv.addEventListener("scroll", fitKeyboard);
-          fitKeyboard();
         }
+        document.addEventListener("focusin", fitKeyboard);
+        document.addEventListener("focusout", function () {
+          setTimeout(fitKeyboard, 120);
+        });
+        fitKeyboard();
 
         function setOpen(on) {
           sheet.classList.toggle("open", on);
