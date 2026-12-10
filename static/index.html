@@ -61,7 +61,23 @@
         margin-left: 4px;
       }
       #list .gk-li .reschedule {
+        flex: 0 0 auto;
         margin-left: 4px;
+      }
+      .reschedule-icon {
+        margin-right: 4px;
+      }
+      @media (max-width: 600px) {
+        #list .gk-li .reschedule {
+          min-width: 0;
+          padding-inline: 7px;
+        }
+        .reschedule-label {
+          display: none;
+        }
+        .reschedule-icon {
+          margin-right: 0;
+        }
       }
       #list .gk-li.done .gk-li-main b {
         color: var(--gk-sub);
@@ -684,7 +700,7 @@
               : "") +
             "</div>" +
             (scheduledToday(t)
-              ? '<button class="gk-btn ghost xs reschedule" type="button" aria-label="Reschedule to next day" title="Reschedule to next day">Reschedule</button>'
+              ? '<button class="gk-btn ghost xs reschedule" type="button" aria-label="Reschedule to next day" title="Reschedule to next day"><span class="reschedule-icon" aria-hidden="true">→</span><span class="reschedule-label">Reschedule</span></button>'
               : "") +
             '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>';
           if (kids.length) {
