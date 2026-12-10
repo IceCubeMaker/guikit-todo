@@ -131,6 +131,70 @@ class ApiTest(unittest.TestCase):
         status, items = self.call("GET", "/api/todos")
         self.assertEqual([t["text"] for t in items], ["done"])
 
+    def test_subtask_of_another_task(self):
+        _, parent = self.call("POST", "/api/todos", {"text": "parent"})
+        status, child = self.call(
+            "POST", "/api/todos", {"text": "child", "parent": parent["id"]}
+        )
+        self.assertEqual((status, child["parent"]), (201, parent["id"]))
+
+        status, renamed = self.call(
+            "PATCH", "/api/todos/" + child["id"], {"parent": None}
+        )
+        self.assertEqual((status, renamed["parent"]), (200, None))
+
+    def test_subtask_rejects_missing_self_and_cycle(self):
+        _, a = self.call("POST", "/api/todos", {"text": "a"})
+        _, b = self.call("POST", "/api/todos", {"text": "b", "parent": a["id"]})
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "parent": "missing"})[0], 400
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + a["id"], {"parent": a["id"]})[0], 400
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + a["id"], {"parent": b["id"]})[0], 400
+        )
+
+    def test_dependency_blocks_checkoff_until_done(self):
+        _, dep = self.call("POST", "/api/todos", {"text": "first"})
+        _, t = self.call(
+            "POST", "/api/todos", {"text": "second", "depends_on": dep["id"]}
+        )
+        self.assertEqual(t["depends_on"], dep["id"])
+        # cannot check off while dependency is unchecked
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + t["id"], {"done": True})[0], 400
+        )
+        # can check off after dependency is checked off
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + dep["id"], {"done": True})[0], 200
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + t["id"], {"done": True})[0], 200
+        )
+        # can uncheck itself; dependency state doesn't block unchecking
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + dep["id"], {"done": False})[0], 200
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + t["id"], {"done": False})[0], 200
+        )
+
+    def test_dependency_rejects_missing_self_and_cycle(self):
+        _, a = self.call("POST", "/api/todos", {"text": "a"})
+        _, b = self.call("POST", "/api/todos", {"text": "b", "depends_on": a["id"]})
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "depends_on": "missing"})[0],
+            400,
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + a["id"], {"depends_on": a["id"]})[0], 400
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + a["id"], {"depends_on": b["id"]})[0], 400
+        )
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

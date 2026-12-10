@@ -75,6 +75,16 @@
       #clear-done[hidden] {
         display: none;
       }
+      .subtasks {
+        margin-left: 22px;
+        padding-left: 10px;
+        border-left: 2px solid
+          color-mix(in srgb, var(--gk-border) 70%, transparent);
+      }
+      .dfield select {
+        width: 100%;
+        min-width: 0;
+      }
 
       /* bottom composer + sheet */
       .scrim {
@@ -279,6 +289,14 @@
               ><input class="gk-field" id="task-due" type="date"
             /></label>
           </div>
+          <label class="dfield"
+            ><span>Subtask of</span
+            ><select class="gk-field" id="task-parent"></select
+          ></label>
+          <label class="dfield"
+            ><span>Depends on</span
+            ><select class="gk-field" id="task-dependency"></select
+          ></label>
           <label class="gk-check expire"
             ><input type="checkbox" id="task-expire" /><i></i
             ><span>Disappear when overdue</span></label
@@ -319,6 +337,8 @@
           doEl = $("task-do"),
           dueEl = $("task-due"),
           expireEl = $("task-expire"),
+          parentEl = $("task-parent"),
+          dependencyEl = $("task-dependency"),
           submitBtn = $("submit-btn"),
           cancelBtn = $("cancel-btn"),
           deleteBtn = $("delete-btn");
@@ -408,27 +428,87 @@
         }
 
         // ── rendering ─────────────────────────────────────────────────────
-        function rowHTML(t) {
+        var visibleTodos = [];
+
+        function dependencyOf(t) {
+          if (!t.depends_on) return null;
           return (
+            todos.find(function (x) {
+              return x.id === t.depends_on;
+            }) || null
+          );
+        }
+
+        function blockedByDependency(t) {
+          var dep = dependencyOf(t);
+          return !!dep && !dep.done;
+        }
+
+        function childrenOf(id) {
+          return visibleTodos
+            .filter(function (t) {
+              return t.parent === id;
+            })
+            .sort(function (a, b) {
+              return a.created - b.created;
+            });
+        }
+
+        function isRoot(t) {
+          if (!t.parent) return true;
+          return !visibleTodos.some(function (x) {
+            return x.id === t.parent;
+          });
+        }
+
+        function rowHTML(t, depth) {
+          depth = depth || 0;
+          var kids = childrenOf(t.id);
+          var blocked = !t.done && blockedByDependency(t);
+          var checkboxTitle = blocked
+            ? "Can't check off until “" +
+              (dependencyOf(t) ? dependencyOf(t).text : "dependency") +
+              "” is checked off"
+            : "Toggle done";
+          var html =
             '<div class="gk-li' +
             (t.done ? " done" : "") +
+            (blocked ? " blocked" : "") +
             '" data-id="' +
             t.id +
+            '" data-depth="' +
+            depth +
             '">' +
-            '<label class="gk-check" aria-label="Toggle done"><input type="checkbox"' +
+            '<label class="gk-check" aria-label="Toggle done" title="' +
+            gk.esc(checkboxTitle) +
+            '"><input type="checkbox"' +
             (t.done ? " checked" : "") +
+            (blocked ? " disabled" : "") +
             "><i></i></label>" +
             '<div class="gk-li-main edit" role="button" tabindex="0" title="Edit task"><b>' +
             gk.esc(t.text) +
             "</b></div>" +
-            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>'
-          );
+            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>';
+          if (kids.length) {
+            html +=
+              '<div class="subtasks" data-parent="' +
+              t.id +
+              '">' +
+              kids
+                .map(function (c) {
+                  return rowHTML(c, depth + 1);
+                })
+                .join("") +
+              "</div>";
+          }
+          return html;
         }
 
         function render() {
           var visible = todos.filter(function (t) {
             return !isExpired(t);
           });
+          visibleTodos = visible;
           renderedCount = visible.length;
           var active = visible.filter(function (t) {
             return !t.done;
@@ -457,7 +537,8 @@
 
           var groups = {},
             order = [];
-          visible.forEach(function (t) {
+          var roots = visible.filter(isRoot);
+          roots.forEach(function (t) {
             var b = bucket(t);
             if (!groups[b.key]) {
               groups[b.key] = { label: b.label, order: b.order, items: [] };
@@ -486,7 +567,11 @@
                 g.items.length +
                 "</span></div>" +
                 '<div class="gk-card gk-stack">' +
-                g.items.map(rowHTML).join("") +
+                g.items
+                  .map(function (t) {
+                    return rowHTML(t, 0);
+                  })
+                  .join("") +
                 "</div></div>"
               );
             })
@@ -513,7 +598,12 @@
 
         function typing() {
           var a = document.activeElement;
-          return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
+          return (
+            !!a &&
+            (a.tagName === "INPUT" ||
+              a.tagName === "TEXTAREA" ||
+              a.tagName === "SELECT")
+          );
         }
 
         // Keep the sheet above the on-screen keyboard while typing. Only lift
@@ -555,6 +645,37 @@
           fitKeyboard();
         }
 
+        function reachable(id, key) {
+          // ids reachable from `id` following `key` (children / dependents)
+          var out = {};
+          var stack = [id];
+          out[id] = true;
+          while (stack.length) {
+            var cur = stack.pop();
+            todos.forEach(function (t) {
+              if (t[key] === cur && !out[t.id]) {
+                out[t.id] = true;
+                stack.push(t.id);
+              }
+            });
+          }
+          return out;
+        }
+
+        function fillSelect(select, currentValue, excluded, label) {
+          var opts = ['<option value="">None</option>'];
+          todos
+            .filter(function (x) { return !excluded[x.id]; })
+            .sort(function (a, b) { return a.created - b.created; })
+            .forEach(function (x) {
+              opts.push(
+                '<option value="' + gk.esc(x.id) + '">' + gk.esc(x.text) + "</option>",
+              );
+            });
+          select.innerHTML = opts.join("");
+          select.value = currentValue || "";
+        }
+
         function fillForm(t) {
           textEl.value = t ? t.text : "";
           doEl.value = (t && t.do) || "";
@@ -562,6 +683,24 @@
           expireEl.checked = t ? t.expire !== false : true;
           submitBtn.textContent = t ? "Save" : "Add";
           deleteBtn.hidden = !t;
+
+          var selfId = t ? t.id : null;
+          var parentBlocked = selfId
+            ? reachable(selfId, "parent")
+            : {};
+          fillSelect(
+            parentEl,
+            t && t.parent ? t.parent : "",
+            parentBlocked,
+          );
+          var depBlocked = selfId
+            ? reachable(selfId, "depends_on")
+            : {};
+          fillSelect(
+            dependencyEl,
+            t && t.depends_on ? t.depends_on : "",
+            depBlocked,
+          );
         }
 
         function openEdit(t) {
@@ -594,6 +733,8 @@
             do: doEl.value || null,
             due: dueEl.value || null,
             expire: expireEl.checked,
+            parent: parentEl.value || null,
+            depends_on: dependencyEl.value || null,
           };
           if (editingId) {
             var id = editingId;
@@ -607,6 +748,8 @@
                   old.do = t.do;
                   old.due = t.due;
                   old.expire = t.expire;
+                  old.parent = t.parent || null;
+                  old.depends_on = t.depends_on || null;
                 }
                 render();
                 closeSheet();
@@ -638,8 +781,15 @@
           var id = editingId;
           api("DELETE", "/api/todos/" + id)
             .then(function () {
+              var removed = todos.filter(function (x) {
+                return x.id === id;
+              })[0];
               todos = todos.filter(function (x) {
                 return x.id !== id;
+              });
+              todos.forEach(function (x) {
+                if (x.parent === id) x.parent = (removed && removed.parent) || null;
+                if (x.depends_on === id) x.depends_on = null;
               });
               render();
               closeSheet();
@@ -693,10 +843,21 @@
           var t = todos.filter(function (x) {
             return x.id === id;
           })[0];
+          if (done && t && blockedByDependency(t)) {
+            e.target.checked = false;
+            render();
+            var dep = dependencyOf(t);
+            gk.toast(
+              "Can't check off until “" +
+                (dep ? dep.text : "dependency") +
+                "” is checked off",
+            );
+            return;
+          }
           if (t) t.done = done;
           render();
-          api("PATCH", "/api/todos/" + id, { done: done }).catch(function () {
-            gk.toast("Could not save");
+          api("PATCH", "/api/todos/" + id, { done: done }).catch(function (err) {
+            gk.toast((err && err.error) || "Could not save");
             load();
           });
         });
@@ -705,8 +866,15 @@
           var btn = e.target.closest(".del");
           if (btn) {
             var id = btn.closest(".gk-li").dataset.id;
+            var removed = todos.filter(function (x) {
+              return x.id === id;
+            })[0];
             todos = todos.filter(function (x) {
               return x.id !== id;
+            });
+            todos.forEach(function (x) {
+              if (x.parent === id) x.parent = (removed && removed.parent) || null;
+              if (x.depends_on === id) x.depends_on = null;
             });
             render();
             api("DELETE", "/api/todos/" + id)

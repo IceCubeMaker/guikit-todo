@@ -14,6 +14,10 @@ Python server that persists items to a JSON file.
   `In half a year`, `In a year`, `In 2 years`…, with `Overdue` at the top and `No date` at the end.
 - Tasks **expire by default**: once their day (due, else do) has passed they vanish. Untick
   *Disappear when overdue* in the sheet to keep one around.
+- **Subtasks:** pick another task under *Subtask of* in the editor; subtasks render indented
+  under their parent. Unlimited nesting; deleting a parent promotes its subtasks. (No dragging.)
+- **Dependencies:** pick another task under *Depends on*; a task can't be checked off until its
+  dependency is checked off. Cycles, self-references, and missing targets are rejected.
 
 ## Run
 
@@ -40,12 +44,15 @@ deploy/              systemd unit used to host it on franz2
 | Method | Path | Body | Does |
 |---|---|---|---|
 | `GET` | `/api/todos` | — | list all to-dos |
-| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true}` | create one (`do`/`due`/`expire` optional; `expire` defaults to `true`) |
-| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"do": "YYYY-MM-DD", "due": null, "expire": false}` | update one (`null` clears a date) |
-| `DELETE` | `/api/todos/<id>` | — | delete one |
+| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>"}` | create one (`do`/`due`/`expire`/`parent`/`depends_on` optional; `expire` defaults to `true`) |
+| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link) |
+| `DELETE` | `/api/todos/<id>` | — | delete one (subtasks promoted; dependency links cleared) |
 
-A task is `{id, text, done, created, do, due, expire}`; `do` and `due` are `YYYY-MM-DD` strings or
-`null`, and `expire` (default `true`) marks it to vanish once its day has passed. Expired tasks are
+A task is `{id, text, done, created, do, due, expire, parent, depends_on}`; `do`/`due` are
+`YYYY-MM-DD` strings or `null`, `expire` (default `true`) marks it to vanish once its day has
+passed, `parent` (`null` or a task id) makes it a subtask, and `depends_on` (`null` or a task id)
+blocks checking it off until that task is checked off. Self-references, missing targets, and cycles
+are rejected; `done` can't become `true` while the dependency isn't checked. Expired tasks are
 pruned when the list is read.
 
 ## Regenerating the theme
