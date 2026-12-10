@@ -9,6 +9,8 @@ Python server that persists items to a JSON file.
 - Same look as the rest of the machine: colours come from guikit roles, so it restyles with the theme.
 - One bottom composer for adding and editing (like Todoist): type a task and press Add, or tap a
   task to open the same sheet with its name, Start/Do/Due dates and options.
+- **Search** at the very top: filters by title (and event location/notes); matching subtasks keep
+  their parent context; the Today progress bar hides while searching; `/` focuses it on desktop.
 - **Start**, **due** and **do** dates per task. Start blocks checking a task off until that day;
   the list is grouped by the task's day (due, else do):
   each of the next 7 days, then `Next week`, `In 2 weeks`, `In 3 weeks`, `In a month`, `In 2 months`…

@@ -38,6 +38,18 @@
       .head .gk-h1 {
         margin: 0;
       }
+      .search-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      #task-search {
+        flex: 1;
+        min-width: 0;
+      }
+      #search-clear[hidden] {
+        display: none;
+      }
       #list {
         flex: 1;
         display: flex;
@@ -379,6 +391,26 @@
   </head>
   <body class="gk">
     <div class="wrap">
+      <div class="search-row">
+        <input
+          class="gk-field"
+          id="task-search"
+          type="search"
+          placeholder="Search tasks, events, habits…"
+          aria-label="Search"
+          autocomplete="off"
+        />
+        <button
+          class="gk-btn ghost xs"
+          id="search-clear"
+          type="button"
+          aria-label="Clear search"
+          title="Clear search"
+          hidden
+        >
+          ✕
+        </button>
+      </div>
       <div class="head">
         <div>
           <div class="gk-h1">To-do</div>
@@ -570,6 +602,8 @@
           return document.getElementById(id);
         };
         var listEl = $("list"),
+          searchEl = $("task-search"),
+          searchClearEl = $("search-clear"),
           sheet = $("sheet"),
           textEl = $("task-text"),
           startEl = $("task-start"),
@@ -722,6 +756,21 @@
         // ── rendering ─────────────────────────────────────────────────────
         var visibleTodos = [];
         var renderedStartBlockedIds = "";
+        var searchQuery = "";
+
+        function matchesQuery(t) {
+          if (!searchQuery) return true;
+          var hay = [t.text, t.location, t.notes]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return hay.indexOf(searchQuery) !== -1;
+        }
+
+        function subtreeMatches(t) {
+          if (matchesQuery(t)) return true;
+          return childrenOf(t.id).some(subtreeMatches);
+        }
         var renderedUnscheduledLabels = "";
 
         function dependencyOf(t) {
@@ -1008,6 +1057,17 @@
           var groups = {},
             order = [];
           var roots = visible.filter(isRoot);
+          if (searchQuery)
+            roots = roots.filter(function (t) {
+              return subtreeMatches(t);
+            });
+          if (searchQuery && !roots.length) {
+            listEl.innerHTML =
+              '<div class="gk-empty"><span>⌕</span><b>No matches</b><small>Nothing matches “' +
+              gk.esc(searchEl.value.trim()) +
+              '”.</small><button class="gk-btn ghost sm" id="clear-search" type="button">Clear search</button></div>';
+            return;
+          }
           roots.forEach(function (t) {
             var b = bucket(t);
             if (!groups[b.key]) {
@@ -1016,7 +1076,7 @@
             }
             groups[b.key].items.push(t);
           });
-          if (!groups["today"]) {
+          if (!searchQuery && !groups["today"]) {
             groups["today"] = { label: "Today", order: -1e9, items: [] };
             order.push("today");
           }
@@ -1062,7 +1122,7 @@
                 return ta - tb || a.created - b.created;
               });
               var progressHTML = "";
-              if (key === "today") {
+              if (key === "today" && !searchQuery) {
                 var sectionTasks = withSubtasks(g.items).filter(function (t) {
                   return !isEvent(t) && !isHabit(t);
                 });
@@ -1613,6 +1673,24 @@
           touchY = null;
         });
 
+        // ── search ────────────────────────────────────────────────────────
+        function clearSearch() {
+          searchEl.value = "";
+          searchQuery = "";
+          searchClearEl.hidden = true;
+          render();
+        }
+
+        searchEl.addEventListener("input", function () {
+          searchQuery = searchEl.value.trim().toLowerCase();
+          searchClearEl.hidden = !searchQuery;
+          render();
+        });
+        searchClearEl.addEventListener("click", function () {
+          clearSearch();
+          searchEl.focus();
+        });
+
         // ── list interactions ─────────────────────────────────────────────
         listEl.addEventListener("change", function (e) {
           var row = e.target.closest(".gk-li");
@@ -1680,6 +1758,11 @@
         }
 
         listEl.addEventListener("click", function (e) {
+          if (e.target.closest("#clear-search")) {
+            clearSearch();
+            searchEl.focus();
+            return;
+          }
           var rescheduleBtn = e.target.closest(".reschedule");
           if (rescheduleBtn) {
             var rid = rescheduleBtn.closest(".gk-li").dataset.id;
@@ -1730,7 +1813,11 @@
         });
 
         document.addEventListener("keydown", function (e) {
-          if (e.key === "Escape" && isOpen()) {
+          if (e.key === "/" && !typing() && !isOpen()) {
+            e.preventDefault();
+            searchEl.focus();
+            searchEl.select();
+          } else if (e.key === "Escape" && isOpen()) {
             e.preventDefault();
             closeSheet();
           }

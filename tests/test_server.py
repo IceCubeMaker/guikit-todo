@@ -860,6 +860,7 @@ class ApiTest(unittest.TestCase):
             html = r.read().decode()
         self.assertEqual(r.status, 200)
         self.assertIn('id="list"', html)
+        self.assertIn('id="task-search"', html)
         self.assertIn("/guikit.css", html)
 
 
