@@ -79,6 +79,16 @@
           margin-right: 0;
         }
       }
+      #list .gk-li.due-today {
+        border-color: var(--gk-accent);
+        background: color-mix(in srgb, var(--gk-accent) 8%, transparent);
+      }
+      #list .gk-li.due-today .gk-li-main b {
+        color: var(--gk-accent);
+      }
+      #list .gk-li.due-today.done .gk-li-main b {
+        color: var(--gk-sub);
+      }
       #list .gk-li.done .gk-li-main b {
         color: var(--gk-sub);
         text-decoration: line-through;
@@ -679,6 +689,7 @@
             '<div class="gk-li' +
             (t.done ? " done" : "") +
             (blocked ? " blocked" : "") +
+            (t.due === todayISO() ? " due-today" : "") +
             '" data-id="' +
             t.id +
             '" data-depth="' +
