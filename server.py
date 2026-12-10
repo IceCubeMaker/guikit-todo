@@ -43,6 +43,17 @@ def clean_date(value):
     return value
 
 
+def expired(todo, today=None):
+    """True when a task's day (due, else do) has passed and it still expires.
+
+    Tasks expire by default: only an explicit `expire: false` keeps them around.
+    """
+    if not todo.get("expire", True) or todo.get("done"):
+        return False
+    day = todo.get("due") or todo.get("do")
+    return bool(day) and day < (today or datetime.date.today().isoformat())
+
+
 class Store:
     """Thread-safe list of to-dos persisted as a JSON array (atomic replace)."""
 
@@ -68,9 +79,13 @@ class Store:
 
     def all(self):
         with self.lock:
+            kept = [t for t in self.items if not expired(t)]
+            if len(kept) != len(self.items):
+                self.items = kept
+                self._save()
             return list(self.items)
 
-    def add(self, text, do=None, due=None):
+    def add(self, text, do=None, due=None, expire=True):
         text = (text or "").strip()
         if not text:
             raise ValueError("empty text")
@@ -82,6 +97,7 @@ class Store:
                 "created": time.time(),
                 "do": clean_date(do),
                 "due": clean_date(due),
+                "expire": True if expire is None else bool(expire),
             }
             self.items.append(todo)
             self._save()
@@ -98,6 +114,8 @@ class Store:
                     for key in ("do", "due"):
                         if key in fields:
                             todo[key] = clean_date(fields[key])
+                    if "expire" in fields:
+                        todo["expire"] = bool(fields["expire"])
                     self._save()
                     return todo
         return None
@@ -191,7 +209,10 @@ class Handler(BaseHTTPRequestHandler):
             body = self._body()
             try:
                 created = self.store.add(
-                    body.get("text"), body.get("do"), body.get("due")
+                    body.get("text"),
+                    body.get("do"),
+                    body.get("due"),
+                    body.get("expire", True),
                 )
             except ValueError as exc:
                 return self._json({"error": str(exc)}, 400)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for guikit-todo's JSON API and static serving (stdlib unittest, no deps)."""
 
+import datetime
 import json
 import os
 import sys
@@ -72,7 +73,12 @@ class ApiTest(unittest.TestCase):
         status, todo = self.call(
             "POST",
             "/api/todos",
-            {"text": "dated", "do": "2026-12-11", "due": "2026-12-15"},
+            {
+                "text": "dated",
+                "do": "2026-12-11",
+                "due": "2026-12-15",
+                "expire": False,
+            },
         )
         self.assertEqual(status, 201)
         self.assertEqual((todo["do"], todo["due"]), ("2026-12-11", "2026-12-15"))
@@ -84,6 +90,11 @@ class ApiTest(unittest.TestCase):
             (status, updated["do"], updated["due"]), (200, None, "2027-01-02")
         )
 
+        status, renamed = self.call(
+            "PATCH", "/api/todos/" + todo["id"], {"text": "renamed"}
+        )
+        self.assertEqual((status, renamed["text"]), (200, "renamed"))
+
         self.assertEqual(
             self.call("POST", "/api/todos", {"text": "x", "due": "tomorrow"})[0], 400
         )
@@ -93,6 +104,32 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(
             self.call("PATCH", "/api/todos/" + todo["id"], {"due": "nope"})[0], 400
         )
+
+    def test_expires_by_default(self):
+        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        status, todo = self.call(
+            "POST", "/api/todos", {"text": "expired", "due": yesterday}
+        )
+        self.assertEqual(status, 201)
+        self.assertTrue(todo["expire"])
+        self.assertEqual(self.call("GET", "/api/todos"), (200, []))
+
+    def test_unchecked_keeps_past_task(self):
+        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        self.call(
+            "POST",
+            "/api/todos",
+            {"text": "kept", "due": yesterday, "expire": False},
+        )
+        status, items = self.call("GET", "/api/todos")
+        self.assertEqual([t["text"] for t in items], ["kept"])
+
+    def test_done_task_does_not_expire(self):
+        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        _, todo = self.call("POST", "/api/todos", {"text": "done", "due": yesterday})
+        self.call("PATCH", "/api/todos/" + todo["id"], {"done": True})
+        status, items = self.call("GET", "/api/todos")
+        self.assertEqual([t["text"] for t in items], ["done"])
 
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})

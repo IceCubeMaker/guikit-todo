@@ -9,7 +9,7 @@
     <style>
       body {
         margin: 0;
-        padding: 24px;
+        padding: 24px 24px calc(104px + env(safe-area-inset-bottom, 0px));
         min-height: 100dvh;
         box-sizing: border-box;
         display: flex;
@@ -38,42 +38,6 @@
       .head .gk-h1 {
         margin: 0;
       }
-      form.add {
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
-      }
-      .addrow {
-        display: flex;
-        gap: 12px;
-        align-items: center;
-      }
-      .addrow #new-text {
-        flex: 1;
-        min-width: 0;
-      }
-      .datefields {
-        display: flex;
-        gap: 10px;
-      }
-      .dfield {
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        flex: 1 1 0;
-        min-width: 0;
-        max-width: 220px;
-        color: var(--gk-sub);
-        font-size: calc(12.5px * var(--gk-font-k, 1));
-      }
-      .dfield input {
-        width: 100%;
-        min-width: 0;
-      }
-      .dfield input.gk-field[type="date"] {
-        padding-inline: 10px;
-      }
       #list {
         flex: 1;
         display: flex;
@@ -84,7 +48,6 @@
         flex: 1;
         justify-content: center;
       }
-
       .group .gk-group-title {
         display: flex;
         justify-content: space-between;
@@ -94,41 +57,84 @@
         color: var(--gk-dim);
         font-variant-numeric: tabular-nums;
       }
-      .meta {
-        display: flex;
-        gap: 12px;
-        flex-wrap: wrap;
-        align-items: center;
-        margin: 0;
-        padding: 2px 0 0;
-        border: 0;
-        background: none;
-        font: inherit;
-        font-size: calc(13px * var(--gk-font-k, 1));
-        text-align: left;
+      #list .gk-li .del {
+        margin-left: 4px;
+      }
+      #list .gk-li.done .gk-li-main b {
         color: var(--gk-sub);
+        text-decoration: line-through;
+      }
+      .gk-li-main.edit {
         cursor: pointer;
       }
-      .meta:hover {
-        color: var(--gk-fg);
+      .gk-li-main.edit:focus-visible {
+        outline: 2px solid var(--gk-accent);
+        outline-offset: 3px;
+        border-radius: 6px;
       }
-      .meta .do {
-        color: var(--gk-accent2);
+      #clear-done[hidden] {
+        display: none;
       }
-      .meta .due {
-        color: var(--gk-info);
+
+      /* bottom composer + sheet */
+      .sheet {
+        position: fixed;
+        inset: auto 0 0 0;
+        z-index: 40;
+        display: flex;
+        justify-content: center;
       }
-      .meta .due.bad {
-        color: var(--gk-error);
+      .sheet-inner {
+        width: 100%;
+        max-width: 680px;
+        box-sizing: border-box;
+        padding: 6px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+        background: var(--gk-panel);
+        border: 1px solid color-mix(in srgb, var(--gk-border) 70%, transparent);
+        border-bottom: 0;
+        border-radius: var(--gk-card-radius, 20px) var(--gk-card-radius, 20px) 0
+          0;
+        box-shadow: 0 -10px 30px
+          color-mix(in srgb, var(--gk-fg) 10%, transparent);
       }
-      .meta .muted {
-        color: var(--gk-dim);
+      .grabber {
+        display: block;
+        width: 44px;
+        height: 4px;
+        margin: 4px auto 8px;
+        padding: 0;
+        border: 0;
+        border-radius: 99px;
+        background: color-mix(in srgb, var(--gk-fg) 28%, transparent);
+        cursor: pointer;
       }
-      .editrow {
+      .composer {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .composer #task-text {
+        flex: 1;
+        min-width: 0;
+      }
+      .details {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: 2px 14px 14px;
+        gap: 10px;
+        overflow: hidden;
+        max-height: 0;
+        opacity: 0;
+        transition:
+          max-height 0.24s ease,
+          opacity 0.16s ease,
+          margin-top 0.24s ease;
+      }
+      .sheet.open .details {
+        max-height: 62vh;
+        overflow-y: auto;
+        opacity: 1;
+        margin-top: 10px;
+        padding-bottom: 2px;
       }
       .editgrid {
         display: flex;
@@ -138,48 +144,46 @@
         flex: 1 1 0;
         max-width: 240px;
       }
-      .editbtns {
+      .dfield {
         display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+        color: var(--gk-sub);
+        font-size: calc(12.5px * var(--gk-font-k, 1));
+      }
+      .dfield input {
+        width: 100%;
+        min-width: 0;
+      }
+      .dfield input.gk-field[type="date"] {
+        padding-inline: 10px;
+      }
+      .expire {
+        color: var(--gk-sub);
+        font-size: calc(13px * var(--gk-font-k, 1));
+      }
+      .sheet-actions {
+        display: flex;
+        align-items: center;
         gap: 8px;
       }
-      .editrow[hidden] {
-        display: none;
+      #delete-btn {
+        margin-left: auto;
       }
-      #list .gk-li .del {
-        margin-left: 4px;
-      }
-      #list .gk-li.done .gk-li-main b {
-        color: var(--gk-sub);
-        text-decoration: line-through;
-      }
-      #list .gk-li-main small {
-        font-variant-numeric: tabular-nums;
-      }
-      .foot {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 4px 12px;
-        color: var(--gk-sub);
-      }
-      #clear-done[hidden] {
+      #cancel-btn[hidden],
+      #delete-btn[hidden] {
         display: none;
       }
       @media (max-width: 560px) {
         body {
-          padding: 16px;
+          padding: 16px 16px calc(96px + env(safe-area-inset-bottom, 0px));
         }
         .wrap {
           gap: 12px;
         }
-        .datefields {
-          gap: 8px;
-        }
-      }
-      @media (max-width: 520px) {
-        .foot .keyhint {
-          display: none;
+        .sheet-inner {
+          padding-inline: 14px;
         }
       }
     </style>
@@ -200,58 +204,81 @@
         </button>
       </div>
 
-      <form class="gk-card add" id="add-form" autocomplete="off">
-        <div class="addrow">
+      <div id="list" aria-live="polite" data-gk-static></div>
+    </div>
+
+    <div class="sheet" id="sheet">
+      <form class="sheet-inner" id="task-form" autocomplete="off">
+        <button
+          type="button"
+          class="grabber"
+          id="grabber"
+          aria-label="More options"
+        ></button>
+        <div class="composer">
           <input
             class="gk-field"
-            id="new-text"
-            placeholder="What needs doing?"
-            aria-label="New to-do"
+            id="task-text"
+            placeholder="Add a task"
+            aria-label="Task"
           />
-          <button class="gk-btn primary" type="submit">Add</button>
+          <button class="gk-btn primary" id="submit-btn" type="submit">
+            Add
+          </button>
         </div>
-        <div class="datefields">
-          <label class="dfield"
-            ><span>Do</span
-            ><input
-              class="gk-field"
-              id="new-do"
-              type="date"
-              aria-label="Do date"
-          /></label>
-          <label class="dfield"
-            ><span>Due</span
-            ><input
-              class="gk-field"
-              id="new-due"
-              type="date"
-              aria-label="Due date"
-          /></label>
+        <div class="details" id="details">
+          <div class="editgrid">
+            <label class="dfield"
+              ><span>Do</span><input class="gk-field" id="task-do" type="date"
+            /></label>
+            <label class="dfield"
+              ><span>Due</span
+              ><input class="gk-field" id="task-due" type="date"
+            /></label>
+          </div>
+          <label class="gk-check expire"
+            ><input type="checkbox" id="task-expire" /><i></i
+            ><span>Disappear when overdue</span></label
+          >
+          <div class="sheet-actions">
+            <button
+              type="button"
+              class="gk-btn ghost sm"
+              id="cancel-btn"
+              hidden
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="gk-btn danger ghost sm"
+              id="delete-btn"
+              hidden
+            >
+              Delete
+            </button>
+          </div>
         </div>
       </form>
-
-      <div id="list" aria-live="polite" data-gk-static></div>
-
-      <div class="foot">
-        <span class="gk-caption"
-          >Tick a box to complete · items save automatically</span
-        >
-        <span class="gk-caption keyhint"
-          ><span class="gk-kbd">Enter</span> to add</span
-        >
-      </div>
     </div>
 
     <script>
       (function () {
         var todos = [];
+        var editingId = null;
+        var renderedCount = 0;
         var $ = function (id) {
           return document.getElementById(id);
         };
         var listEl = $("list"),
-          input = $("new-text"),
-          doInput = $("new-do"),
-          dueInput = $("new-due");
+          sheet = $("sheet"),
+          textEl = $("task-text"),
+          doEl = $("task-do"),
+          dueEl = $("task-due"),
+          expireEl = $("task-expire"),
+          submitBtn = $("submit-btn"),
+          cancelBtn = $("cancel-btn"),
+          deleteBtn = $("delete-btn");
 
         function api(method, path, body) {
           return fetch(path, {
@@ -267,6 +294,7 @@
           });
         }
 
+        // ── dates & grouping ──────────────────────────────────────────────
         var DAY = 86400000;
 
         function today() {
@@ -293,17 +321,15 @@
           });
         }
 
-        function shortDate(s) {
-          return parseDate(s).toLocaleDateString(undefined, {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-          });
-        }
-
         // The task's day: when it is due, else the day you plan to do it.
         function taskDate(t) {
           return t.due || t.do || null;
+        }
+
+        function isExpired(t) {
+          if (t.expire === false || t.done) return false;
+          var d = parseDate(taskDate(t));
+          return d ? d < today() : false;
         }
 
         // Which date bucket a task belongs to; order sorts the buckets.
@@ -338,21 +364,8 @@
           };
         }
 
+        // ── rendering ─────────────────────────────────────────────────────
         function rowHTML(t) {
-          var overdue = !t.done && t.due && dayDelta(t.due) < 0;
-          var meta = [];
-          if (t.do)
-            meta.push('<span class="do">▸ do ' + shortDate(t.do) + "</span>");
-          if (t.due)
-            meta.push(
-              '<span class="due' +
-                (overdue ? " bad" : "") +
-                '">⚑ due ' +
-                shortDate(t.due) +
-                "</span>",
-            );
-          if (!t.do && !t.due)
-            meta.push('<span class="muted">＋ Add do / due dates</span>');
           return (
             '<div class="gk-li' +
             (t.done ? " done" : "") +
@@ -362,48 +375,46 @@
             '<label class="gk-check" aria-label="Toggle done"><input type="checkbox"' +
             (t.done ? " checked" : "") +
             "><i></i></label>" +
-            '<div class="gk-li-main"><b>' +
+            '<div class="gk-li-main edit" role="button" tabindex="0" title="Edit task"><b>' +
             gk.esc(t.text) +
-            '</b><button type="button" class="meta edit" aria-label="Edit dates">' +
-            meta.join("") +
-            "</button></div>" +
-            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>' +
-            '<div class="editrow" data-id="' +
-            t.id +
-            '" hidden><div class="editgrid">' +
-            '<label class="dfield"><span>Do</span><input class="gk-field" type="date" data-k="do" value="' +
-            (t.do || "") +
-            '"></label>' +
-            '<label class="dfield"><span>Due</span><input class="gk-field" type="date" data-k="due" value="' +
-            (t.due || "") +
-            '"></label></div><div class="editbtns">' +
-            '<button class="gk-btn tonal xs save">Save</button>' +
-            '<button class="gk-btn ghost xs clear-dates">Clear dates</button>' +
-            "</div></div>"
+            "</b></div>" +
+            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>'
           );
         }
 
         function render() {
-          var active = todos.filter(function (t) {
+          var visible = todos.filter(function (t) {
+            return !isExpired(t);
+          });
+          renderedCount = visible.length;
+          var active = visible.filter(function (t) {
             return !t.done;
           }).length;
-          var done = todos.length - active;
-          $("summary").textContent = todos.length
+          var done = visible.length - active;
+          $("summary").textContent = visible.length
             ? active
               ? active + " left"
               : "All done"
-            : "Nothing yet";
+            : todos.length
+              ? "All caught up"
+              : "Nothing yet";
           $("clear-done").hidden = done === 0;
 
-          if (!todos.length) {
+          if (!visible.length) {
             listEl.innerHTML =
-              '<div class="gk-empty"><span>◌</span><b>No to-dos yet</b>' +
-              "<small>Add your first item above.</small></div>";
+              '<div class="gk-empty"><span>◌</span><b>' +
+              (todos.length ? "All caught up" : "No to-dos yet") +
+              "</b><small>" +
+              (todos.length
+                ? "Everything left has expired."
+                : "Tap “Add a task” to start.") +
+              "</small></div>";
             return;
           }
+
           var groups = {},
             order = [];
-          todos.forEach(function (t) {
+          visible.forEach(function (t) {
             var b = bucket(t);
             if (!groups[b.key]) {
               groups[b.key] = { label: b.label, order: b.order, items: [] };
@@ -450,32 +461,154 @@
             });
         }
 
-        $("add-form").addEventListener("submit", function (e) {
+        // ── the composer / sheet (add and edit share it) ──────────────────
+        function isOpen() {
+          return sheet.classList.contains("open");
+        }
+
+        function setOpen(on) {
+          sheet.classList.toggle("open", on);
+          cancelBtn.hidden = !on;
+        }
+
+        function fillForm(t) {
+          textEl.value = t ? t.text : "";
+          doEl.value = (t && t.do) || "";
+          dueEl.value = (t && t.due) || "";
+          expireEl.checked = t ? t.expire !== false : true;
+          submitBtn.textContent = t ? "Save" : "Add";
+          deleteBtn.hidden = !t;
+        }
+
+        function openAdd() {
+          editingId = null;
+          fillForm(null);
+          setOpen(true);
+          textEl.focus();
+        }
+
+        function openEdit(t) {
+          editingId = t.id;
+          fillForm(t);
+          setOpen(true);
+          if (window.matchMedia("(hover: hover)").matches) {
+            textEl.focus();
+            textEl.select();
+          }
+        }
+
+        function closeSheet() {
+          editingId = null;
+          fillForm(null);
+          setOpen(false);
+          if (document.activeElement) document.activeElement.blur();
+        }
+
+        $("task-form").addEventListener("submit", function (e) {
           e.preventDefault();
-          var text = input.value.trim();
+          var text = textEl.value.trim();
           if (!text) {
-            gk.toast("Type something first");
-            input.focus();
+            gk.toast("Type a task first");
+            textEl.focus();
             return;
           }
-          var body = { text: text };
-          if (doInput.value) body.do = doInput.value;
-          if (dueInput.value) body.due = dueInput.value;
-          input.value = "";
-          doInput.value = "";
-          dueInput.value = "";
-          api("POST", "/api/todos", body)
-            .then(function (t) {
-              todos.push(t);
+          var body = {
+            text: text,
+            do: doEl.value || null,
+            due: dueEl.value || null,
+            expire: expireEl.checked,
+          };
+          if (editingId) {
+            var id = editingId;
+            api("PATCH", "/api/todos/" + id, body)
+              .then(function (t) {
+                var old = todos.filter(function (x) {
+                  return x.id === id;
+                })[0];
+                if (old) {
+                  old.text = t.text;
+                  old.do = t.do;
+                  old.due = t.due;
+                  old.expire = t.expire;
+                }
+                render();
+                closeSheet();
+                gk.toast("Saved");
+              })
+              .catch(function () {
+                gk.toast("Could not save");
+              });
+          } else {
+            api("POST", "/api/todos", body)
+              .then(function (t) {
+                todos.push(t);
+                render();
+                closeSheet();
+                gk.toast("Added");
+              })
+              .catch(function () {
+                gk.toast("Could not add");
+              });
+          }
+        });
+
+        $("cancel-btn").addEventListener("click", closeSheet);
+
+        $("delete-btn").addEventListener("click", function () {
+          if (!editingId) return;
+          var id = editingId;
+          api("DELETE", "/api/todos/" + id)
+            .then(function () {
+              todos = todos.filter(function (x) {
+                return x.id !== id;
+              });
               render();
-              gk.toast("Added");
+              closeSheet();
+              gk.toast("Deleted");
             })
             .catch(function () {
-              gk.toast("Could not add");
-              input.value = text;
+              gk.toast("Could not delete");
             });
         });
 
+        $("grabber").addEventListener("click", function () {
+          if (isOpen()) closeSheet();
+          else {
+            setOpen(true);
+            textEl.focus();
+          }
+        });
+
+        textEl.addEventListener("focus", function () {
+          if (!isOpen()) setOpen(true);
+        });
+
+        // swipe up on the composer to reveal the details (Touch, like Todoist)
+        var touchY = null;
+        sheet.addEventListener(
+          "touchstart",
+          function (e) {
+            if (e.target.closest(".composer, .grabber"))
+              touchY = e.touches[0].clientY;
+          },
+          { passive: true },
+        );
+        sheet.addEventListener(
+          "touchmove",
+          function (e) {
+            if (touchY == null) return;
+            if (e.touches[0].clientY - touchY < -18) {
+              setOpen(true);
+              touchY = null;
+            }
+          },
+          { passive: true },
+        );
+        sheet.addEventListener("touchend", function () {
+          touchY = null;
+        });
+
+        // ── list interactions ─────────────────────────────────────────────
         listEl.addEventListener("change", function (e) {
           var row = e.target.closest(".gk-li");
           if (!row || e.target.type !== "checkbox") return;
@@ -493,78 +626,45 @@
         });
 
         listEl.addEventListener("click", function (e) {
-          var edit = e.target.closest(".edit");
-          if (edit) {
-            var ed = edit.closest(".gk-li").nextElementSibling;
-            if (ed && ed.classList.contains("editrow")) ed.hidden = !ed.hidden;
-            return;
-          }
-
-          var save = e.target.closest(".save");
-          if (save) {
-            var editor = save.closest(".editrow"),
-              sid = editor.dataset.id,
-              body = {};
-            [].forEach.call(
-              editor.querySelectorAll("input[data-k]"),
-              function (el) {
-                body[el.dataset.k] = el.value || null;
-              },
-            );
-            api("PATCH", "/api/todos/" + sid, body)
-              .then(function (t) {
-                var old = todos.filter(function (x) {
-                  return x.id === sid;
-                })[0];
-                if (old) {
-                  old.do = t.do;
-                  old.due = t.due;
-                }
-                render();
-                gk.toast("Dates saved");
-              })
-              .catch(function () {
-                gk.toast("Could not save dates");
-              });
-            return;
-          }
-
-          var clear = e.target.closest(".clear-dates");
-          if (clear) {
-            var cid = clear.closest(".editrow").dataset.id;
-            api("PATCH", "/api/todos/" + cid, { do: null, due: null })
-              .then(function () {
-                var old = todos.filter(function (x) {
-                  return x.id === cid;
-                })[0];
-                if (old) {
-                  old.do = null;
-                  old.due = null;
-                }
-                render();
-                gk.toast("Dates cleared");
-              })
-              .catch(function () {
-                gk.toast("Could not clear dates");
-              });
-            return;
-          }
-
           var btn = e.target.closest(".del");
-          if (!btn) return;
-          var id = btn.closest(".gk-li").dataset.id;
-          todos = todos.filter(function (x) {
-            return x.id !== id;
-          });
-          render();
-          api("DELETE", "/api/todos/" + id)
-            .then(function () {
-              gk.toast("Deleted");
-            })
-            .catch(function () {
-              gk.toast("Could not delete");
-              load();
+          if (btn) {
+            var id = btn.closest(".gk-li").dataset.id;
+            todos = todos.filter(function (x) {
+              return x.id !== id;
             });
+            render();
+            api("DELETE", "/api/todos/" + id)
+              .then(function () {
+                gk.toast("Deleted");
+              })
+              .catch(function () {
+                gk.toast("Could not delete");
+                load();
+              });
+            return;
+          }
+          var trigger = e.target.closest(".edit");
+          if (!trigger) return;
+          var tid = trigger.closest(".gk-li").dataset.id;
+          var t = todos.filter(function (x) {
+            return x.id === tid;
+          })[0];
+          if (t) openEdit(t);
+        });
+
+        listEl.addEventListener("keydown", function (e) {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          var trigger = e.target.closest(".edit");
+          if (!trigger) return;
+          e.preventDefault();
+          trigger.click();
+        });
+
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && isOpen()) {
+            e.preventDefault();
+            closeSheet();
+          }
         });
 
         $("clear-done").addEventListener("click", function () {
@@ -593,7 +693,16 @@
             });
         });
 
+        fillForm(null);
         load();
+
+        // a task whose day passes while the app is open disappears too
+        setInterval(function () {
+          var left = todos.filter(function (t) {
+            return !isExpired(t);
+          }).length;
+          if (left !== renderedCount) load();
+        }, 30000);
       })();
     </script>
   </body>
