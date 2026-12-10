@@ -130,7 +130,7 @@
           margin-top 0.24s ease;
       }
       .sheet.open .details {
-        max-height: 62vh;
+        max-height: var(--details-max, 62vh);
         overflow-y: auto;
         opacity: 1;
         margin-top: 10px;
@@ -466,9 +466,34 @@
           return sheet.classList.contains("open");
         }
 
+        // Keep the sheet above the on-screen keyboard: a fixed bottom element
+        // does not move when only the visual viewport shrinks.
+        var vv = window.visualViewport;
+
+        function fitKeyboard() {
+          if (!vv) return;
+          var gap = Math.max(
+            0,
+            window.innerHeight - vv.height - (vv.offsetTop || 0),
+          );
+          sheet.style.bottom = gap + "px";
+          var max = Math.max(140, vv.height - 150);
+          document.documentElement.style.setProperty(
+            "--details-max",
+            max + "px",
+          );
+        }
+
+        if (vv) {
+          vv.addEventListener("resize", fitKeyboard);
+          vv.addEventListener("scroll", fitKeyboard);
+          fitKeyboard();
+        }
+
         function setOpen(on) {
           sheet.classList.toggle("open", on);
           cancelBtn.hidden = !on;
+          fitKeyboard();
         }
 
         function fillForm(t) {
@@ -478,13 +503,6 @@
           expireEl.checked = t ? t.expire !== false : true;
           submitBtn.textContent = t ? "Save" : "Add";
           deleteBtn.hidden = !t;
-        }
-
-        function openAdd() {
-          editingId = null;
-          fillForm(null);
-          setOpen(true);
-          textEl.focus();
         }
 
         function openEdit(t) {
@@ -573,14 +591,7 @@
 
         $("grabber").addEventListener("click", function () {
           if (isOpen()) closeSheet();
-          else {
-            setOpen(true);
-            textEl.focus();
-          }
-        });
-
-        textEl.addEventListener("focus", function () {
-          if (!isOpen()) setOpen(true);
+          else setOpen(true);
         });
 
         // swipe up on the composer to reveal the details (Touch, like Todoist)
