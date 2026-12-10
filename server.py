@@ -27,6 +27,7 @@ TYPES = {
 }
 TODO_RE = re.compile(r"^/api/todos(?:/([0-9a-f]{8,}))?$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+TIME_RE = re.compile(r"^\d{2}:\d{2}$")
 
 
 def clean_date(value):
@@ -41,6 +42,70 @@ def clean_date(value):
     except ValueError:
         raise ValueError("invalid date")
     return value
+
+
+def clean_kind(value):
+    """Validate item kind (`task`/`event`); empty/None defaults to `task`."""
+    if value in (None, ""):
+        return "task"
+    value = str(value).strip().lower()
+    if value not in ("task", "event"):
+        raise ValueError("kind must be task or event")
+    return value
+
+
+def clean_time(value):
+    """Validate an `HH:MM` time (or empty/None -> None); raise ValueError otherwise."""
+    if value in (None, ""):
+        return None
+    value = str(value).strip()
+    if not TIME_RE.match(value):
+        raise ValueError("times must be HH:MM")
+    try:
+        datetime.datetime.strptime(value, "%H:%M")
+    except ValueError:
+        raise ValueError("invalid time")
+    return value
+
+
+def clean_text_field(value, max_length):
+    """Clean an optional free-text field (trimmed, capped); empty/None -> ''."""
+    if value is None:
+        return ""
+    return str(value).strip()[:max_length]
+
+
+def clean_event_fields(event_date, end_date, start_time, end_time, location, notes):
+    """Validate/normalize event fields. `event_date` is required."""
+    event_date = clean_date(event_date)
+    if not event_date:
+        raise ValueError("events require an event date")
+    end_date = clean_date(end_date) or event_date
+    if end_date < event_date:
+        raise ValueError("event end date must not be before its date")
+    start_time = clean_time(start_time)
+    end_time = clean_time(end_time)
+    if end_date == event_date and start_time and end_time and end_time < start_time:
+        raise ValueError("event end time must not be before its start time")
+    return {
+        "event_date": event_date,
+        "end_date": end_date,
+        "start_time": start_time,
+        "end_time": end_time,
+        "location": clean_text_field(location, 200),
+        "notes": clean_text_field(notes, 2000),
+    }
+
+
+def empty_event_fields():
+    return {
+        "event_date": None,
+        "end_date": None,
+        "start_time": None,
+        "end_time": None,
+        "location": "",
+        "notes": "",
+    }
 
 
 def clean_repeat_days(value):
@@ -75,6 +140,8 @@ def _add_days(date_iso, days):
 
 def _reschedule_expired_habit(todo, today=None):
     """Roll an overdue recurring task forward to its next in-schedule occurrence."""
+    if todo.get("kind") == "event":
+        return False
     if not todo.get("repeat_days") or not todo.get("auto_reschedule"):
         return False
     if todo.get("repeat_from_completion"):
@@ -99,9 +166,9 @@ def _reschedule_expired_habit(todo, today=None):
         return False
     steps = max(1, (delta_days + interval - 1) // interval)
     todo[key] = _add_days(scheduled_iso, steps * interval)
-    todo["habit_expired_reschedules"] = int(
-        todo.get("habit_expired_reschedules") or 0
-    ) + steps
+    todo["habit_expired_reschedules"] = (
+        int(todo.get("habit_expired_reschedules") or 0) + steps
+    )
     todo["habit_strength"] = habit_strength(todo)
     return True
 
@@ -140,6 +207,8 @@ UNSCHEDULED_TTL = 7 * 86400
 
 def unscheduled_expired(todo, now=None):
     """True when a task has remained scheduleless (`do` and `due` empty) for 7 days."""
+    if todo.get("kind") == "event":
+        return False
     if todo.get("do") or todo.get("due"):
         return False
     try:
@@ -193,7 +262,8 @@ def _link(items, tid, field, value, relation_key, label):
         return None
     if tid is not None and value == tid:
         raise ValueError("task cannot %s itself" % label)
-    if not any(t["id"] == value for t in items):
+    target = next((t for t in items if t["id"] == value), None)
+    if target is None or target.get("kind") == "event":
         raise ValueError("no such %s task" % label)
     if tid is not None and value in _descendants(items, tid, relation_key):
         raise ValueError("cannot %s a task that would create a cycle" % label)
@@ -214,7 +284,10 @@ def expired(todo, today=None):
 
     Tasks expire by default: only an explicit `expire: false` keeps them around.
     Recurring habits aren't expired away by scheduled-day checks.
+    Events are never expired away.
     """
+    if todo.get("kind") == "event":
+        return False
     if todo.get("repeat_days"):
         return False
     if not todo.get("expire", True) or todo.get("done"):
@@ -273,9 +346,30 @@ class Store:
                 t["allow_in_advance"] = False
             else:
                 t["allow_in_advance"] = bool(t.get("allow_in_advance"))
-            if t.get("do") or t.get("due"):
+            try:
+                t["kind"] = clean_kind(t.get("kind"))
+            except ValueError:
+                t["kind"] = "task"
+            for _key in ("event_date", "end_date"):
+                try:
+                    t[_key] = clean_date(t.get(_key))
+                except ValueError:
+                    t[_key] = None
+            for _key in ("start_time", "end_time"):
+                try:
+                    t[_key] = clean_time(t.get(_key))
+                except ValueError:
+                    t[_key] = None
+            t["location"] = clean_text_field(t.get("location"), 200)
+            t["notes"] = clean_text_field(t.get("notes"), 2000)
+            if t.get("kind") == "event":
                 t["unscheduled_since"] = None
-            elif "unscheduled_since" not in t or t.get("unscheduled_since") in (None, ""):
+            elif t.get("do") or t.get("due"):
+                t["unscheduled_since"] = None
+            elif "unscheduled_since" not in t or t.get("unscheduled_since") in (
+                None,
+                "",
+            ):
                 try:
                     t["unscheduled_since"] = float(t.get("created") or time.time())
                 except (TypeError, ValueError):
@@ -296,6 +390,13 @@ class Store:
             except (TypeError, ValueError):
                 t["habit_expired_reschedules"] = 0
             t["habit_strength"] = habit_strength(t)
+        # links must point at tasks, not events (guards older/hand-edited data)
+        by_id = {t["id"]: t for t in items}
+        for t in items:
+            for key in ("parent", "depends_on"):
+                target = by_id.get(t.get(key) or "")
+                if target is not None and target.get("kind") == "event":
+                    t[key] = None
         return items
 
     def _save(self):
@@ -309,9 +410,7 @@ class Store:
         with self.lock:
             changed = False
             removed = {
-                t["id"]
-                for t in self.items
-                if expired(t) or unscheduled_expired(t)
+                t["id"] for t in self.items if expired(t) or unscheduled_expired(t)
             }
             if removed:
                 # promote children of expired tasks so they don't disappear silently
@@ -362,11 +461,51 @@ class Store:
         auto_reschedule=False,
         allow_in_advance=False,
         start=None,
+        kind="task",
+        event_date=None,
+        end_date=None,
+        start_time=None,
+        end_time=None,
+        location="",
+        notes="",
     ):
         text = (text or "").strip()
         if not text:
             raise ValueError("empty text")
         with self.lock:
+            kind = clean_kind(kind)
+            if kind == "event":
+                if parent not in (None, "") or depends_on not in (None, ""):
+                    raise ValueError("events cannot be a subtask or depend on a task")
+                ev = clean_event_fields(
+                    event_date, end_date, start_time, end_time, location, notes
+                )
+                created = time.time()
+                todo = {
+                    "id": uuid.uuid4().hex[:12],
+                    "text": text,
+                    "done": False,
+                    "created": created,
+                    "kind": "event",
+                    **ev,
+                    "do": None,
+                    "due": None,
+                    "start": None,
+                    "expire": True,
+                    "parent": None,
+                    "depends_on": None,
+                    "repeat_days": None,
+                    "repeat_from_completion": False,
+                    "auto_reschedule": False,
+                    "allow_in_advance": False,
+                    "habit_checkoffs": 0,
+                    "habit_expired_reschedules": 0,
+                    "habit_strength": 0,
+                    "unscheduled_since": None,
+                }
+                self.items.append(todo)
+                self._save()
+                return todo
             parent = _link(self.items, None, "parent", parent, "parent", "subtask")
             depends_on = _link(
                 self.items, None, "depends_on", depends_on, "depends_on", "depend on"
@@ -380,6 +519,8 @@ class Store:
                 "text": text,
                 "done": False,
                 "created": created,
+                "kind": "task",
+                **empty_event_fields(),
                 "do": clean_do,
                 "due": clean_due,
                 "start": clean_date(start),
@@ -408,7 +549,59 @@ class Store:
                 scheduled_before = bool(todo.get("do") or todo.get("due"))
                 if "text" in fields and str(fields["text"]).strip():
                     new["text"] = str(fields["text"]).strip()
-                checkoff_requested = bool(fields.get("done")) if "done" in fields else False
+                old_kind = todo.get("kind") or "task"
+                kind_new = clean_kind(fields["kind"]) if "kind" in fields else old_kind
+                if kind_new == "event":
+                    if fields.get("done"):
+                        raise ValueError("events cannot be checked off")
+                    if fields.get("parent") not in (None, "") or fields.get(
+                        "depends_on"
+                    ) not in (None, ""):
+                        raise ValueError(
+                            "events cannot be a subtask or depend on a task"
+                        )
+
+                    def _ev(key, default=None):
+                        if key in fields:
+                            return fields[key]
+                        return todo.get(key) if old_kind == "event" else default
+
+                    _evf = clean_event_fields(
+                        _ev("event_date"),
+                        _ev("end_date"),
+                        _ev("start_time"),
+                        _ev("end_time"),
+                        _ev("location", ""),
+                        _ev("notes", ""),
+                    )
+                    new.update(
+                        {
+                            "kind": "event",
+                            **_evf,
+                            "done": False,
+                            "do": None,
+                            "due": None,
+                            "start": None,
+                            "expire": True,
+                            "parent": None,
+                            "depends_on": None,
+                            "repeat_days": None,
+                            "repeat_from_completion": False,
+                            "auto_reschedule": False,
+                            "allow_in_advance": False,
+                            "habit_checkoffs": 0,
+                            "habit_expired_reschedules": 0,
+                            "habit_strength": 0,
+                            "unscheduled_since": None,
+                        }
+                    )
+                    todo.clear()
+                    todo.update(new)
+                    self._save()
+                    return todo
+                checkoff_requested = (
+                    bool(fields.get("done")) if "done" in fields else False
+                )
                 if "done" in fields:
                     new["done"] = bool(fields["done"])
                 for key in ("do", "due", "start"):
@@ -419,7 +612,9 @@ class Store:
                 if "repeat_days" in fields:
                     new["repeat_days"] = clean_repeat_days(fields["repeat_days"])
                 if "repeat_from_completion" in fields:
-                    new["repeat_from_completion"] = bool(fields["repeat_from_completion"])
+                    new["repeat_from_completion"] = bool(
+                        fields["repeat_from_completion"]
+                    )
                 if "auto_reschedule" in fields:
                     new["auto_reschedule"] = bool(fields["auto_reschedule"])
                 if "allow_in_advance" in fields:
@@ -460,6 +655,8 @@ class Store:
                     _reschedule_habit(new, repeat_days)
                 elif new.get("repeat_days") and new.get("done"):
                     new["done"] = False
+                new["kind"] = "task"
+                new.update(empty_event_fields())
                 scheduled_after = bool(new.get("do") or new.get("due"))
                 if scheduled_after:
                     new["unscheduled_since"] = None
@@ -579,6 +776,13 @@ class Handler(BaseHTTPRequestHandler):
                     auto_reschedule=body.get("auto_reschedule", False),
                     allow_in_advance=body.get("allow_in_advance", False),
                     start=body.get("start"),
+                    kind=body.get("kind"),
+                    event_date=body.get("event_date"),
+                    end_date=body.get("end_date"),
+                    start_time=body.get("start_time"),
+                    end_time=body.get("end_time"),
+                    location=body.get("location"),
+                    notes=body.get("notes"),
                 )
             except ValueError as exc:
                 return self._json({"error": str(exc)}, 400)

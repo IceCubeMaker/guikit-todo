@@ -544,6 +544,195 @@ class ApiTest(unittest.TestCase):
             self.call("PATCH", "/api/todos/" + strict["id"], {"done": True})[0], 400
         )
 
+    def test_events_create_validate_and_persist(self):
+        today = datetime.date.today().isoformat()
+        tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+        status, event = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "Dentist",
+                "kind": "event",
+                "event_date": tomorrow,
+                "start_time": "14:00",
+                "end_time": "15:00",
+                "location": "  Clinic  ",
+                "notes": "  Bring card  ",
+            },
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(event["kind"], "event")
+        self.assertEqual(event["event_date"], tomorrow)
+        self.assertEqual(event["end_date"], tomorrow)
+        self.assertEqual(event["start_time"], "14:00")
+        self.assertEqual(event["end_time"], "15:00")
+        self.assertEqual(event["location"], "Clinic")
+        self.assertEqual(event["notes"], "Bring card")
+        self.assertFalse(event["done"])
+        self.assertIsNone(event["do"])
+        self.assertIsNone(event["due"])
+        self.assertIsNone(event["parent"])
+        self.assertIsNone(event["depends_on"])
+        self.assertIsNone(event["repeat_days"])
+
+        # all-day + multi-day
+        _, holiday = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "Holiday",
+                "kind": "event",
+                "event_date": today,
+                "end_date": (
+                    datetime.date.today() + datetime.timedelta(days=2)
+                ).isoformat(),
+            },
+        )
+        self.assertIsNone(holiday["start_time"])
+        self.assertEqual(
+            holiday["end_date"],
+            (datetime.date.today() + datetime.timedelta(days=2)).isoformat(),
+        )
+
+        # validation
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "kind": "event"})[0], 400
+        )
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {"text": "x", "kind": "event", "event_date": "nope"},
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {"text": "x", "kind": "banana", "event_date": today},
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {
+                    "text": "x",
+                    "kind": "event",
+                    "event_date": today,
+                    "start_time": "25:00",
+                },
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {
+                    "text": "x",
+                    "kind": "event",
+                    "event_date": tomorrow,
+                    "end_date": today,
+                },
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {
+                    "text": "x",
+                    "kind": "event",
+                    "event_date": today,
+                    "start_time": "15:00",
+                    "end_time": "14:00",
+                },
+            )[0],
+            400,
+        )
+
+        # persisted, and ordinary tasks default to kind=task with empty event fields
+        reloaded = server.Store(self.data).all()
+        self.assertEqual(len(reloaded), 2)
+        _, task = self.call("POST", "/api/todos", {"text": "ordinary"})
+        self.assertEqual(task["kind"], "task")
+        self.assertIsNone(task["event_date"])
+        self.assertEqual(task["location"], "")
+        self.assertEqual(task["notes"], "")
+
+    def test_events_do_not_expire_or_get_checked_off(self):
+        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        _, event = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "past event", "kind": "event", "event_date": yesterday},
+        )
+        status, items = self.call("GET", "/api/todos")
+        self.assertEqual([t["text"] for t in items], ["past event"])
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + event["id"], {"done": True})[0], 400
+        )
+        _, after = self.call("GET", "/api/todos/" + event["id"])
+        self.assertFalse(after["done"])
+
+    def test_event_task_transitions_and_link_rules(self):
+        today = datetime.date.today().isoformat()
+        _, event = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "meeting",
+                "kind": "event",
+                "event_date": today,
+                "start_time": "10:00",
+                "location": "Office",
+            },
+        )
+        _, task = self.call("POST", "/api/todos", {"text": "prep", "do": today})
+        # tasks cannot be subtasks of / depend on events
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + task["id"], {"parent": event["id"]})[0],
+            400,
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + task["id"], {"depends_on": event["id"]})[
+                0
+            ],
+            400,
+        )
+        # events cannot be subtasks / depend on tasks
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + event["id"], {"parent": task["id"]})[0],
+            400,
+        )
+        # event -> task clears event fields
+        status, converted = self.call(
+            "PATCH", "/api/todos/" + event["id"], {"kind": "task", "text": "follow up"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(converted["kind"], "task")
+        self.assertIsNone(converted["event_date"])
+        self.assertIsNone(converted["start_time"])
+        self.assertEqual(converted["location"], "")
+        # task -> event requires a date and clears task scheduling
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + task["id"], {"kind": "event"})[0], 400
+        )
+        status, as_event = self.call(
+            "PATCH",
+            "/api/todos/" + task["id"],
+            {"kind": "event", "event_date": today},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(as_event["kind"], "event")
+        self.assertIsNone(as_event["do"])
+        self.assertIsNone(as_event["due"])
+        self.assertIsNone(as_event["unscheduled_since"])
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

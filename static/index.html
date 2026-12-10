@@ -135,7 +135,8 @@
         padding: 8px 10px;
         cursor: pointer;
         font-size: 14px;
-        border-bottom: 1px solid color-mix(in srgb, var(--gk-border) 50%, transparent);
+        border-bottom: 1px solid
+          color-mix(in srgb, var(--gk-border) 50%, transparent);
       }
       .task-option:last-child {
         border-bottom: 0;
@@ -155,6 +156,35 @@
         color: var(--gk-dim);
       }
 
+      #task-fields,
+      #event-fields {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #task-fields[hidden],
+      #event-fields[hidden] {
+        display: none;
+      }
+      .kind-seg {
+        align-self: flex-start;
+      }
+      .event-tag {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 1px 7px;
+        border-radius: 99px;
+        background: color-mix(in srgb, var(--gk-accent2) 14%, transparent);
+        color: var(--gk-fg);
+        font-size: 11px;
+        vertical-align: 1px;
+      }
+      #list .gk-li.event {
+        border-left: 3px solid var(--gk-accent2);
+      }
+      #list .gk-li-main {
+        align-items: flex-start;
+      }
       .habit-tag {
         display: inline-block;
         margin-left: 6px;
@@ -381,56 +411,109 @@
           </button>
         </div>
         <div class="details" id="details">
-          <div class="editgrid">
-            <label class="dfield"
-              ><span>Start</span
-              ><input class="gk-field" id="task-start" type="date"
-            /></label>
-            <label class="dfield"
-              ><span>Do</span><input class="gk-field" id="task-do" type="date"
-            /></label>
-            <label class="dfield"
-              ><span>Due</span
-              ><input class="gk-field" id="task-due" type="date"
-            /></label>
+          <div class="gk-seg kind-seg" role="group" aria-label="Type">
+            <button type="button" id="kind-task" class="on" aria-pressed="true">
+              Task
+            </button>
+            <button type="button" id="kind-event" aria-pressed="false">
+              Event
+            </button>
           </div>
-          <label class="dfield"
-            ><span>Subtask of</span
-            ><span class="task-picker" id="task-parent"></span
-          ></label>
-          <label class="dfield"
-            ><span>Depends on</span
-            ><span class="task-picker" id="task-dependency"></span
-          ></label>
-          <label class="dfield"
-            ><span>Repeat every</span
-            ><input
-              class="gk-field"
-              id="task-repeat"
-              type="number"
-              min="1"
-              step="1"
-              placeholder="Days"
-            /><small>Days; leave blank for a one-off task</small></label
-          >
-          <label class="gk-check expire"
-            ><input type="checkbox" id="task-expire" /><i></i
-            ><span>Disappear when overdue</span></label
-          >
-          <label class="gk-check expire"
-            ><input type="checkbox" id="task-allow-in-advance" /><i></i
-            ><span>Can check off in advance</span></label
-          >
-          <label class="gk-check expire"
-            ><input type="checkbox" id="task-repeat-from-completion" /><i></i
-            ><span>Schedule next interval after completion</span></label
-          >
-          <label class="gk-check expire"
-            ><input type="checkbox" id="task-auto-reschedule" /><i></i
-            ><span
-              >Auto-reschedule if expired (unless scheduling from completion)</span
-            ></label
-          >
+          <div id="task-fields">
+            <div class="editgrid">
+              <label class="dfield"
+                ><span>Start</span
+                ><input class="gk-field" id="task-start" type="date"
+              /></label>
+              <label class="dfield"
+                ><span>Do</span
+                ><input class="gk-field" id="task-do" type="date"
+              /></label>
+              <label class="dfield"
+                ><span>Due</span
+                ><input class="gk-field" id="task-due" type="date"
+              /></label>
+            </div>
+            <label class="dfield"
+              ><span>Subtask of</span
+              ><span class="task-picker" id="task-parent"></span
+            ></label>
+            <label class="dfield"
+              ><span>Depends on</span
+              ><span class="task-picker" id="task-dependency"></span
+            ></label>
+            <label class="dfield"
+              ><span>Repeat every</span
+              ><input
+                class="gk-field"
+                id="task-repeat"
+                type="number"
+                min="1"
+                step="1"
+                placeholder="Days"
+              /><small>Days; leave blank for a one-off task</small></label
+            >
+            <label class="gk-check expire"
+              ><input type="checkbox" id="task-expire" /><i></i
+              ><span>Disappear when overdue</span></label
+            >
+            <label class="gk-check expire"
+              ><input type="checkbox" id="task-allow-in-advance" /><i></i
+              ><span>Can check off in advance</span></label
+            >
+            <label class="gk-check expire"
+              ><input type="checkbox" id="task-repeat-from-completion" /><i></i
+              ><span>Schedule next interval after completion</span></label
+            >
+            <label class="gk-check expire"
+              ><input type="checkbox" id="task-auto-reschedule" /><i></i
+              ><span
+                >Auto-reschedule if expired (unless scheduling from
+                completion)</span
+              ></label
+            >
+          </div>
+          <div id="event-fields" hidden>
+            <div class="editgrid">
+              <label class="dfield"
+                ><span>Date</span
+                ><input class="gk-field" id="task-event-date" type="date"
+              /></label>
+              <label class="dfield"
+                ><span>End date</span
+                ><input class="gk-field" id="task-event-end-date" type="date"
+              /></label>
+            </div>
+            <div class="editgrid">
+              <label class="dfield"
+                ><span>Start time</span
+                ><input class="gk-field" id="task-event-start-time" type="time"
+              /></label>
+              <label class="dfield"
+                ><span>End time</span
+                ><input class="gk-field" id="task-event-end-time" type="time"
+              /></label>
+            </div>
+            <label class="dfield"
+              ><span>Location</span
+              ><input
+                class="gk-field"
+                id="task-location"
+                type="text"
+                placeholder="Where?"
+              />
+            </label>
+            <label class="dfield"
+              ><span>Notes</span
+              ><textarea
+                class="gk-field"
+                id="task-notes"
+                rows="3"
+                placeholder="Anything to remember"
+              ></textarea>
+            </label>
+            <small>Events are not checked off and never expire.</small>
+          </div>
           <div class="sheet-actions">
             <button
               type="button"
@@ -472,6 +555,16 @@
           repeatFromCompletionEl = $("task-repeat-from-completion"),
           allowInAdvanceEl = $("task-allow-in-advance"),
           autoRescheduleEl = $("task-auto-reschedule"),
+          kindTaskBtn = $("kind-task"),
+          kindEventBtn = $("kind-event"),
+          taskFieldsEl = $("task-fields"),
+          eventFieldsEl = $("event-fields"),
+          eventDateEl = $("task-event-date"),
+          eventEndDateEl = $("task-event-end-date"),
+          eventStartTimeEl = $("task-event-start-time"),
+          eventEndTimeEl = $("task-event-end-time"),
+          locationEl = $("task-location"),
+          notesEl = $("task-notes"),
           submitBtn = $("submit-btn"),
           cancelBtn = $("cancel-btn"),
           deleteBtn = $("delete-btn");
@@ -504,7 +597,13 @@
 
         function dateISO(d) {
           d = d || today();
-          return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+          return (
+            d.getFullYear() +
+            "-" +
+            pad2(d.getMonth() + 1) +
+            "-" +
+            pad2(d.getDate())
+          );
         }
 
         function todayISO() {
@@ -541,7 +640,16 @@
           return t.due || t.do || null;
         }
 
+        function isEvent(t) {
+          return t.kind === "event";
+        }
+
+        function itemDate(t) {
+          return isEvent(t) ? t.event_date || null : taskDate(t);
+        }
+
         function isExpired(t) {
+          if (isEvent(t)) return false;
           if (t.expire === false || t.done) return false;
           var d = parseDate(taskDate(t));
           return d ? d < today() : false;
@@ -549,11 +657,11 @@
 
         // Which date bucket a task belongs to; order sorts the buckets.
         function bucket(t) {
-          var s = taskDate(t);
+          var s = itemDate(t);
           if (!s) return { key: "none", label: "No date", order: -1e9 + 1 };
           var d = dayDelta(s);
           if (d < 0) {
-            return t.done
+            return isEvent(t) || t.done
               ? { key: "earlier", label: "Earlier", order: -1 }
               : { key: "overdue", label: "Overdue", order: -2 };
           }
@@ -605,7 +713,9 @@
         function startBlockedIds() {
           return todos
             .filter(startBlocked)
-            .map(function (t) { return t.id; })
+            .map(function (t) {
+              return t.id;
+            })
             .sort()
             .join(",");
         }
@@ -622,10 +732,14 @@
           var missed = Number(t.habit_expired_reschedules) || 0;
           var total = checked + missed;
           if (!total) return 0;
-          return Math.max(0, Math.min(100, Math.round((100 * checked) / total)));
+          return Math.max(
+            0,
+            Math.min(100, Math.round((100 * checked) / total)),
+          );
         }
 
         function needsAutoReschedule(t) {
+          if (isEvent(t)) return false;
           if (!t.repeat_days || !t.auto_reschedule || t.done) return false;
           if (t.repeat_from_completion) return false;
           var d = parseDate(taskDate(t));
@@ -635,8 +749,11 @@
         var UNSCHEDULED_TTL = 7 * 86400;
 
         function unscheduledExpired(t) {
+          if (isEvent(t)) return false;
           if (t.do || t.due || !t.unscheduled_since) return false;
-          return Date.now() / 1000 - Number(t.unscheduled_since) >= UNSCHEDULED_TTL;
+          return (
+            Date.now() / 1000 - Number(t.unscheduled_since) >= UNSCHEDULED_TTL
+          );
         }
 
         function childrenOf(id) {
@@ -667,13 +784,59 @@
         }
 
         function scheduledToday(t) {
-          return taskDate(t) === todayISO();
+          return !isEvent(t) && taskDate(t) === todayISO();
+        }
+
+        function fmtDay(iso) {
+          var d = parseDate(iso);
+          return d
+            ? d.toLocaleDateString(undefined, {
+                day: "numeric",
+                month: "short",
+              })
+            : "";
+        }
+
+        function eventTimeLabel(t) {
+          if (t.start_time && t.end_time)
+            return t.start_time + "–" + t.end_time;
+          if (t.start_time) return t.start_time;
+          if (t.end_time) return "until " + t.end_time;
+          return "All day";
+        }
+
+        function eventRowHTML(t) {
+          var range =
+            t.end_date && t.end_date !== t.event_date
+              ? fmtDay(t.event_date) + " – " + fmtDay(t.end_date)
+              : "";
+          return (
+            '<div class="gk-li event" data-id="' +
+            t.id +
+            '">' +
+            '<div class="gk-li-main edit" role="button" tabindex="0" title="Edit event"><b>' +
+            gk.esc(t.text) +
+            '</b><span class="event-tag">' +
+            gk.esc(eventTimeLabel(t)) +
+            "</span>" +
+            (range
+              ? '<span class="event-tag">' + gk.esc(range) + "</span>"
+              : "") +
+            (t.location
+              ? '<span class="event-tag">' + gk.esc(t.location) + "</span>"
+              : "") +
+            "</div>" +
+            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>'
+          );
         }
 
         function rowHTML(t, depth) {
+          if (isEvent(t)) return eventRowHTML(t);
           depth = depth || 0;
           var kids = childrenOf(t.id);
-          var blocked = !t.done && (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t));
+          var blocked =
+            !t.done &&
+            (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t));
           var checkboxTitle = !blocked
             ? "Toggle done"
             : startBlocked(t)
@@ -748,7 +911,7 @@
               "</b><small>" +
               (todos.length
                 ? "Everything left has expired."
-                : "Tap “Add a task” to start.") +
+                : "Tap “Add a task” or add an event to start.") +
               "</small></div>";
             return;
           }
@@ -776,6 +939,20 @@
             .map(function (key) {
               var g = groups[key];
               g.items.sort(function (a, b) {
+                var aEvent = isEvent(a),
+                  bEvent = isEvent(b);
+                if (aEvent !== bEvent) return aEvent ? -1 : 1;
+                if (aEvent && bEvent) {
+                  var ea = parseDate(a.event_date),
+                    eb = parseDate(b.event_date);
+                  var tea = ea ? ea.getTime() : Infinity,
+                    teb = eb ? eb.getTime() : Infinity;
+                  if (tea !== teb) return tea - teb;
+                  var sta = a.start_time || "",
+                    stb = b.start_time || "";
+                  if (sta !== stb) return sta < stb ? -1 : 1;
+                  return a.created - b.created;
+                }
                 var aHasDue = !!a.due,
                   bHasDue = !!b.due;
                 if (aHasDue !== bHasDue) return aHasDue ? -1 : 1;
@@ -787,9 +964,13 @@
               });
               var progressHTML = "";
               if (key === "today") {
-                var sectionTasks = withSubtasks(g.items);
+                var sectionTasks = withSubtasks(g.items).filter(function (t) {
+                  return !isEvent(t);
+                });
                 var totalToday = sectionTasks.length;
-                var doneToday = sectionTasks.filter(function (t) { return t.done; }).length;
+                var doneToday = sectionTasks.filter(function (t) {
+                  return t.done;
+                }).length;
                 var pctToday = totalToday
                   ? Math.round((100 * doneToday) / totalToday)
                   : 0;
@@ -895,6 +1076,33 @@
           fitKeyboard();
         }
 
+        var composerKind = "task";
+
+        function setComposerKind(kind) {
+          composerKind = kind === "event" ? "event" : "task";
+          kindTaskBtn.classList.toggle("on", composerKind === "task");
+          kindTaskBtn.setAttribute(
+            "aria-pressed",
+            composerKind === "task" ? "true" : "false",
+          );
+          kindEventBtn.classList.toggle("on", composerKind === "event");
+          kindEventBtn.setAttribute(
+            "aria-pressed",
+            composerKind === "event" ? "true" : "false",
+          );
+          taskFieldsEl.hidden = composerKind !== "task";
+          eventFieldsEl.hidden = composerKind !== "event";
+          textEl.placeholder =
+            composerKind === "event" ? "Add an event" : "Add a task";
+        }
+
+        kindTaskBtn.addEventListener("click", function () {
+          setComposerKind("task");
+        });
+        kindEventBtn.addEventListener("click", function () {
+          setComposerKind("event");
+        });
+
         function reachable(id, key) {
           // ids reachable from `id` following `key` (children / dependents)
           var out = {};
@@ -934,7 +1142,11 @@
           var LIMIT = 50;
 
           function selectedTask() {
-            return tasks.find(function (x) { return x.id === selectedId; }) || null;
+            return (
+              tasks.find(function (x) {
+                return x.id === selectedId;
+              }) || null
+            );
           }
 
           function selectedLabel() {
@@ -945,17 +1157,23 @@
           function matches() {
             var q = input.value.trim().toLowerCase();
             return tasks
-              .filter(function (x) { return !excluded[x.id]; })
+              .filter(function (x) {
+                return !excluded[x.id];
+              })
               .filter(function (x) {
                 return !q || (x.text || "").toLowerCase().indexOf(q) !== -1;
               })
-              .sort(function (a, b) { return a.created - b.created; });
+              .sort(function (a, b) {
+                return a.created - b.created;
+              });
           }
 
           function renderResults() {
             var list = matches();
             var shown = list.slice(0, LIMIT);
-            var html = ['<div class="task-option muted" data-id="" role="option">None</div>'];
+            var html = [
+              '<div class="task-option muted" data-id="" role="option">None</div>',
+            ];
             shown.forEach(function (x) {
               html.push(
                 '<div class="task-option" data-id="' +
@@ -972,7 +1190,9 @@
                   " more — keep typing…</div>",
               );
             } else if (!shown.length) {
-              html.push('<div class="task-option disabled">No matching tasks</div>');
+              html.push(
+                '<div class="task-option disabled">No matching tasks</div>',
+              );
             }
             results.innerHTML = html.join("");
             results.hidden = !open;
@@ -1006,7 +1226,9 @@
               input.value = selectedLabel();
             }, 120);
           });
-          results.addEventListener("mousedown", function (e) { e.preventDefault(); });
+          results.addEventListener("mousedown", function (e) {
+            e.preventDefault();
+          });
           results.addEventListener("click", function (e) {
             var opt = e.target.closest(".task-option");
             if (!opt || opt.classList.contains("disabled")) return;
@@ -1025,7 +1247,9 @@
               if (!valid.length) return;
               var dir = e.key === "ArrowDown" ? 1 : -1;
               activeIndex = (activeIndex + dir + valid.length) % valid.length;
-              valid.forEach(function (el, i) { el.classList.toggle("active", i === activeIndex); });
+              valid.forEach(function (el, i) {
+                el.classList.toggle("active", i === activeIndex);
+              });
             } else if (e.key === "Enter" && activeIndex >= 0) {
               e.preventDefault();
               var active = valid[activeIndex];
@@ -1034,8 +1258,13 @@
           });
 
           return {
-            get value() { return selectedId; },
-            set value(v) { selectedId = v || ""; input.value = selectedLabel(); },
+            get value() {
+              return selectedId;
+            },
+            set value(v) {
+              selectedId = v || "";
+              input.value = selectedLabel();
+            },
             setContext: function (sourceTasks, excludedMap, value) {
               tasks = sourceTasks || [];
               excluded = excludedMap || {};
@@ -1043,7 +1272,9 @@
               if (!open) input.value = selectedLabel();
               else renderResults();
             },
-            clear: function () { choose(""); },
+            clear: function () {
+              choose("");
+            },
           };
         }
 
@@ -1058,31 +1289,41 @@
 
         function fillForm(t) {
           textEl.value = t ? t.text : "";
+          setComposerKind(t && isEvent(t) ? "event" : "task");
+          eventDateEl.value = (t && t.event_date) || "";
+          eventEndDateEl.value =
+            t && t.end_date && t.end_date !== t.event_date ? t.end_date : "";
+          eventStartTimeEl.value = (t && t.start_time) || "";
+          eventEndTimeEl.value = (t && t.end_time) || "";
+          locationEl.value = (t && t.location) || "";
+          notesEl.value = (t && t.notes) || "";
           startEl.value = (t && t.start) || "";
           doEl.value = (t && t.do) || "";
           dueEl.value = (t && t.due) || "";
           expireEl.checked = t ? t.expire !== false : true;
           repeatEl.value = t && t.repeat_days ? String(t.repeat_days) : "";
-          repeatFromCompletionEl.checked = t ? t.repeat_from_completion === true : false;
+          repeatFromCompletionEl.checked = t
+            ? t.repeat_from_completion === true
+            : false;
           autoRescheduleEl.checked = t ? t.auto_reschedule === true : false;
           allowInAdvanceEl.checked = t ? t.allow_in_advance === true : false;
           submitBtn.textContent = t ? "Save" : "Add";
           deleteBtn.hidden = !t;
 
           var selfId = t ? t.id : null;
-          var parentBlocked = selfId
-            ? reachable(selfId, "parent")
-            : {};
+          var parentBlocked = selfId ? reachable(selfId, "parent") : {};
           parentPicker.setContext(
-            todos,
+            todos.filter(function (x) {
+              return !isEvent(x);
+            }),
             parentBlocked,
             t && t.parent ? t.parent : "",
           );
-          var depBlocked = selfId
-            ? reachable(selfId, "depends_on")
-            : {};
+          var depBlocked = selfId ? reachable(selfId, "depends_on") : {};
           dependencyPicker.setContext(
-            todos,
+            todos.filter(function (x) {
+              return !isEvent(x);
+            }),
             depBlocked,
             t && t.depends_on ? t.depends_on : "",
           );
@@ -1109,23 +1350,45 @@
           e.preventDefault();
           var text = textEl.value.trim();
           if (!text) {
-            gk.toast("Type a task first");
+            gk.toast(
+              composerKind === "event"
+                ? "Type an event name first"
+                : "Type a task first",
+            );
             textEl.focus();
             return;
           }
-          var body = {
-            text: text,
-            start: startEl.value || null,
-            do: doEl.value || null,
-            due: dueEl.value || null,
-            expire: expireEl.checked,
-            repeat_days: repeatEl.value ? Number(repeatEl.value) : null,
-            repeat_from_completion: repeatFromCompletionEl.checked,
-            auto_reschedule: autoRescheduleEl.checked,
-            allow_in_advance: allowInAdvanceEl.checked,
-            parent: parentPicker.value || null,
-            depends_on: dependencyPicker.value || null,
-          };
+          if (composerKind === "event" && !eventDateEl.value) {
+            gk.toast("Pick an event date");
+            eventDateEl.focus();
+            return;
+          }
+          var body =
+            composerKind === "event"
+              ? {
+                  text: text,
+                  kind: "event",
+                  event_date: eventDateEl.value || null,
+                  end_date: eventEndDateEl.value || null,
+                  start_time: eventStartTimeEl.value || null,
+                  end_time: eventEndTimeEl.value || null,
+                  location: locationEl.value.trim(),
+                  notes: notesEl.value.trim(),
+                }
+              : {
+                  text: text,
+                  kind: "task",
+                  start: startEl.value || null,
+                  do: doEl.value || null,
+                  due: dueEl.value || null,
+                  expire: expireEl.checked,
+                  repeat_days: repeatEl.value ? Number(repeatEl.value) : null,
+                  repeat_from_completion: repeatFromCompletionEl.checked,
+                  auto_reschedule: autoRescheduleEl.checked,
+                  allow_in_advance: allowInAdvanceEl.checked,
+                  parent: parentPicker.value || null,
+                  depends_on: dependencyPicker.value || null,
+                };
           if (editingId) {
             var id = editingId;
             api("PATCH", "/api/todos/" + id, body)
@@ -1133,21 +1396,7 @@
                 var old = todos.filter(function (x) {
                   return x.id === id;
                 })[0];
-                if (old) {
-                  old.text = t.text;
-                  old.do = t.do;
-                  old.due = t.due;
-                  old.start = t.start || null;
-                  old.expire = t.expire;
-                  old.do = t.do;
-                  old.due = t.due;
-                  old.repeat_days = t.repeat_days || null;
-                  old.repeat_from_completion = t.repeat_from_completion === true;
-                  old.auto_reschedule = t.auto_reschedule === true;
-                  old.allow_in_advance = t.allow_in_advance === true;
-                  old.parent = t.parent || null;
-                  old.depends_on = t.depends_on || null;
-                }
+                if (old) Object.assign(old, t);
                 render();
                 closeSheet();
                 gk.toast("Saved");
@@ -1185,7 +1434,8 @@
                 return x.id !== id;
               });
               todos.forEach(function (x) {
-                if (x.parent === id) x.parent = (removed && removed.parent) || null;
+                if (x.parent === id)
+                  x.parent = (removed && removed.parent) || null;
                 if (x.depends_on === id) x.depends_on = null;
               });
               render();
@@ -1240,7 +1490,11 @@
           var t = todos.filter(function (x) {
             return x.id === id;
           })[0];
-          if (done && t && (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t))) {
+          if (
+            done &&
+            t &&
+            (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t))
+          ) {
             e.target.checked = false;
             render();
             if (startBlocked(t)) {
@@ -1311,7 +1565,8 @@
               return x.id !== id;
             });
             todos.forEach(function (x) {
-              if (x.parent === id) x.parent = (removed && removed.parent) || null;
+              if (x.parent === id)
+                x.parent = (removed && removed.parent) || null;
               if (x.depends_on === id) x.depends_on = null;
             });
             render();

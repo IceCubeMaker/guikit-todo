@@ -24,6 +24,12 @@ Python server that persists items to a JSON file.
   under their parent. Unlimited nesting; deleting a parent promotes its subtasks. (No dragging.)
 - **Dependencies:** pick another task under *Depends on*; a task can't be checked off until its
   dependency is checked off. Cycles, self-references, and missing targets are rejected.
+- **Events:** switch the sheet's type to **Event** (or `kind: "event"`) for things that happen at
+  a time rather than things to do: required date, optional end date, start/end times, location,
+  and notes. Events have no checkbox and can't be checked off; they never expire and aren't
+  subject to the 7-day unscheduled cleanup; they can't be subtasks or dependencies. They appear
+  in the same date groups ahead of that day's tasks, times first, and are excluded from the
+  `Today` progress bar. Multi-day events are grouped on their start date.
 - **Habits / repeating tasks:** set *Repeat every* N days (interval of your choice); checking one
   off reschedules it to the next occurrence instead of finishing it; you can check it off in
   advance and it jumps another interval; scheduled habits aren't removed when a scheduled day
@@ -70,13 +76,15 @@ deploy/              systemd unit used to host it on franz2
 | Method | Path | Body | Does |
 |---|---|---|---|
 | `GET` | `/api/todos` | — | list all to-dos |
-| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "repeat_from_completion": false, "auto_reschedule": false, "allow_in_advance": false}` | create one (`start`/`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`repeat_from_completion`/`auto_reschedule`/`allow_in_advance` optional; `expire` defaults to `true`, repeat/start options default `false`, `repeat_days` blank = one-off) |
-| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"start": "YYYY-MM-DD" or null, "do": "YYYY-MM-DD" or null, "due": "YYYY-MM-DD" or null}` / `{"repeat_days": N or null, "repeat_from_completion": true, "auto_reschedule": true, "allow_in_advance": true}` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link; habit checkoff reschedules) |
+| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "repeat_from_completion": false, "auto_reschedule": false, "allow_in_advance": false, "kind": "task", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "..."}` | create one (`start`/`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`repeat_from_completion`/`auto_reschedule`/`allow_in_advance` optional; `kind` defaults to `task`; `expire` defaults to `true`, repeat/start options default `false`, `repeat_days` blank = one-off; events require `event_date`) |
+| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"start": "YYYY-MM-DD" or null, "do": "YYYY-MM-DD" or null, "due": "YYYY-MM-DD" or null}` / `{"repeat_days": N or null, "repeat_from_completion": true, "auto_reschedule": true, "allow_in_advance": true} / `{"kind": "event", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "..."} / {"kind": "task"}`` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link; habit checkoff reschedules) |
 | `DELETE` | `/api/todos/<id>` | — | delete one (subtasks promoted; dependency links cleared) |
 
-A task is `{id, text, done, created, start, do, due, expire, parent, depends_on, repeat_days,
+A task is `{id, text, done, created, kind, start, do, due, expire, parent, depends_on, repeat_days,
 repeat_from_completion, auto_reschedule, allow_in_advance, unscheduled_since, habit_checkoffs,
-habit_expired_reschedules, habit_strength}`; `start`/`do`/`due` are `YYYY-MM-DD` strings or `null`.
+habit_expired_reschedules, habit_strength, event_date, end_date, start_time, end_time, location,
+notes}`; `kind` is `task` (default) or `event`; `start`/`do`/`due`/`event_date`/`end_date` are
+`YYYY-MM-DD` strings or `null`, `start_time`/`end_time` are `HH:MM` or `null`.
 `start` blocks checking off before that date; `expire` (default `true`) makes it vanish once its
 scheduled day has passed; `parent` (`null` or a task id) makes it a subtask; `depends_on`
 (`null` or a task id) blocks checking it off until that task is checked off;
