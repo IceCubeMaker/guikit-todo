@@ -14,8 +14,6 @@ Python server that persists items to a JSON file.
   `In half a year`, `In a year`, `In 2 years`…, with `Overdue` at the top and `No date` at the end.
 - Tasks **expire by default**: once their day (due, else do) has passed they vanish. Untick
   *Disappear when overdue* in the sheet to keep one around.
-- **Drag to rearrange**: drag the ⋮⋮ handle to reorder tasks within a block, or drop a task onto
-  another to make it a subtask (unlimited nesting).
 
 ## Run
 
@@ -42,14 +40,13 @@ deploy/              systemd unit used to host it on franz2
 | Method | Path | Body | Does |
 |---|---|---|---|
 | `GET` | `/api/todos` | — | list all to-dos |
-| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "order": 0}` | create one (`do`/`due`/`expire`/`parent`/`order` optional) |
-| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"parent": "<id>"\|null, "order": 0}` | update one (`null` clears a date or parent) |
-| `DELETE` | `/api/todos/<id>` | — | delete one (its subtasks are promoted) |
+| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true}` | create one (`do`/`due`/`expire` optional; `expire` defaults to `true`) |
+| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"do": "YYYY-MM-DD", "due": null, "expire": false}` | update one (`null` clears a date) |
+| `DELETE` | `/api/todos/<id>` | — | delete one |
 
-A task is `{id, text, done, created, do, due, expire, parent, order}`; `do`/`due` are `YYYY-MM-DD`
-strings or `null`, `expire` (default `true`) makes it vanish once its day has passed, `parent` is
-another task's id or `null` (subtasks), and `order` sorts siblings. Expired tasks are pruned when
-the list is read (their children are promoted).
+A task is `{id, text, done, created, do, due, expire}`; `do` and `due` are `YYYY-MM-DD` strings or
+`null`, and `expire` (default `true`) marks it to vanish once its day has passed. Expired tasks are
+pruned when the list is read.
 
 ## Regenerating the theme
 

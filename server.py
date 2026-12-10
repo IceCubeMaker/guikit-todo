@@ -66,32 +66,9 @@ class Store:
         try:
             with open(self.path, encoding="utf-8") as f:
                 data = json.load(f)
-            items = [t for t in data if isinstance(t, dict) and "id" in t]
+            return [t for t in data if isinstance(t, dict) and "id" in t]
         except (OSError, ValueError):
             return []
-        ids = {t["id"] for t in items}
-        changed = False
-        for t in items:
-            if "parent" not in t:
-                t["parent"] = None
-                changed = True
-            if t.get("parent") not in (None, "") and t["parent"] not in ids:
-                t["parent"] = None
-                changed = True
-            if "order" not in t:
-                t["order"] = 0
-                changed = True
-        # keep original relative order stable by assigning sequential orders per sibling group where missing/zero-collisions
-        # (only if we had to add order fields)
-        if changed:
-            groups = {}
-            for t in items:
-                groups.setdefault(t.get("parent"), []).append(t)
-            for sibs in groups.values():
-                if all(s.get("order", 0) == 0 for s in sibs) and len(sibs) > 1:
-                    for i, s in enumerate(sibs):
-                        s["order"] = i
-        return items
 
     def _save(self):
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
@@ -102,73 +79,17 @@ class Store:
 
     def all(self):
         with self.lock:
-            removed = {t["id"] for t in self.items if expired(t)}
-            if removed:
-                # promote children of expired tasks so they don't disappear silently
-                kept = []
-                for t in self.items:
-                    if t["id"] in removed:
-                        continue
-                    if t.get("parent") in removed:
-                        # walk up until non-removed ancestor
-                        p = t.get("parent")
-                        seen = set()
-                        while p in removed and p not in seen:
-                            seen.add(p)
-                            p = next(
-                                (x.get("parent") for x in self.items if x["id"] == p),
-                                None,
-                            )
-                        t["parent"] = p
-                    kept.append(t)
-                # also clear dangling parents
-                ids = {t["id"] for t in kept}
-                for t in kept:
-                    if t.get("parent") not in (None, "") and t["parent"] not in ids:
-                        t["parent"] = None
+            kept = [t for t in self.items if not expired(t)]
+            if len(kept) != len(self.items):
                 self.items = kept
                 self._save()
             return list(self.items)
 
-    def _children(self, tid):
-        return [t for t in self.items if t.get("parent") == tid]
-
-    def _descendants(self, tid):
-        out = []
-        stack = [tid]
-        seen = {tid}
-        while stack:
-            cur = stack.pop()
-            for child in self._children(cur):
-                cid = child["id"]
-                if cid not in seen:
-                    seen.add(cid)
-                    out.append(cid)
-                    stack.append(cid)
-        return set(out)
-
-    def _next_order(self, parent):
-        sibs = [t.get("order", 0) for t in self.items if t.get("parent") == parent]
-        return (max(sibs) + 1) if sibs else 0
-
-    def add(self, text, do=None, due=None, expire=True, parent=None, order=None):
+    def add(self, text, do=None, due=None, expire=True):
         text = (text or "").strip()
         if not text:
             raise ValueError("empty text")
         with self.lock:
-            if parent in ("", None):
-                parent = None
-            else:
-                parent = str(parent)
-                if not any(t["id"] == parent for t in self.items):
-                    raise ValueError("no such parent")
-            if order is None:
-                order = self._next_order(parent)
-            else:
-                try:
-                    order = float(order)
-                except (TypeError, ValueError):
-                    raise ValueError("order must be a number")
             todo = {
                 "id": uuid.uuid4().hex[:12],
                 "text": text,
@@ -177,8 +98,6 @@ class Store:
                 "do": clean_date(do),
                 "due": clean_date(due),
                 "expire": True if expire is None else bool(expire),
-                "parent": parent,
-                "order": order,
             }
             self.items.append(todo)
             self._save()
@@ -197,26 +116,6 @@ class Store:
                             todo[key] = clean_date(fields[key])
                     if "expire" in fields:
                         todo["expire"] = bool(fields["expire"])
-                    if "parent" in fields:
-                        parent = fields["parent"]
-                        if parent in ("", None):
-                            todo["parent"] = None
-                        else:
-                            parent = str(parent)
-                            if parent == tid:
-                                raise ValueError("task cannot be its own parent")
-                            if not any(t["id"] == parent for t in self.items):
-                                raise ValueError("no such parent")
-                            if parent in self._descendants(tid):
-                                raise ValueError(
-                                    "cannot move a task under its own descendant"
-                                )
-                            todo["parent"] = parent
-                    if "order" in fields:
-                        try:
-                            todo["order"] = float(fields["order"])
-                        except (TypeError, ValueError):
-                            raise ValueError("order must be a number")
                     self._save()
                     return todo
         return None
@@ -225,10 +124,6 @@ class Store:
         with self.lock:
             for i, todo in enumerate(self.items):
                 if todo["id"] == tid:
-                    parent = todo.get("parent")
-                    for child in self.items:
-                        if child.get("parent") == tid:
-                            child["parent"] = parent
                     self.items.pop(i)
                     self._save()
                     return True
@@ -318,8 +213,6 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("do"),
                     body.get("due"),
                     body.get("expire", True),
-                    body.get("parent"),
-                    body.get("order"),
                 )
             except ValueError as exc:
                 return self._json({"error": str(exc)}, 400)
