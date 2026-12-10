@@ -20,6 +20,7 @@ Python server that persists items to a JSON file.
 - **Unscheduled cleanup:** a task with neither *Do* nor *Due* is auto-deleted after **7 days**
   unscheduled. `unscheduled_since` tracks when it became unscheduled; scheduling clears it;
   removing the last date restarts it. The server prunes on read; an open page re-checks.
+  Undated rows show a `deleted in N days` countdown (hours/minutes near the deadline).
 - **Subtasks:** pick another task under *Subtask of* in the editor; subtasks render indented
   under their parent. Unlimited nesting; deleting a parent promotes its subtasks. (No dragging.)
 - **Dependencies:** pick another task under *Depends on*; a task can't be checked off until its
@@ -30,10 +31,14 @@ Python server that persists items to a JSON file.
   subject to the 7-day unscheduled cleanup; they can't be subtasks or dependencies. They appear
   in the same date groups ahead of that day's tasks, times first, and are excluded from the
   `Today` progress bar. Multi-day events are grouped on their start date.
-- **Habits / repeating tasks:** set *Repeat every* N days (interval of your choice); checking one
-  off reschedules it to the next occurrence instead of finishing it; you can check it off in
-  advance and it jumps another interval; scheduled habits aren't removed when a scheduled day
-  passes. Unscheduled habits are subject to the 7-day unscheduled cleanup. 
+- **Habits** are their own kind (`kind: "habit"`, like tasks and events): switch the sheet's type
+  to **Habit**, set *Next occurrence* and *Repeat every* N days (required); checking one off
+  reschedules it to the next occurrence instead of finishing it; you can check it off in advance
+  (when allowed) and it jumps another interval; scheduled habits aren't removed when a scheduled
+  day passes. Habits can't be subtasks or dependencies. Plain tasks can't carry a repeat interval
+  (`repeat_days` on a task is rejected), but omitting `kind` with `repeat_days` implies a habit,
+  and older repeating tasks migrate to habits on load. Unscheduled habits are subject to the
+  7-day unscheduled cleanup.
 - **Can check off in advance** (habits): when off, scheduled-future checkoffs are rejected;
   when on, checking off in advance advances another interval. (Independently, *Start* can block
   checkoff until a date.)
@@ -83,7 +88,8 @@ deploy/              systemd unit used to host it on franz2
 A task is `{id, text, done, created, kind, start, do, due, expire, parent, depends_on, repeat_days,
 repeat_from_completion, auto_reschedule, allow_in_advance, unscheduled_since, habit_checkoffs,
 habit_expired_reschedules, habit_strength, event_date, end_date, start_time, end_time, location,
-notes}`; `kind` is `task` (default) or `event`; `start`/`do`/`due`/`event_date`/`end_date` are
+notes}`; `kind` is `task` (default), `event`, or `habit` (habits require `repeat_days`, scheduled on
+`due` else `do`); `start`/`do`/`due`/`event_date`/`end_date` are
 `YYYY-MM-DD` strings or `null`, `start_time`/`end_time` are `HH:MM` or `null`.
 `start` blocks checking off before that date; `expire` (default `true`) makes it vanish once its
 scheduled day has passed; `parent` (`null` or a task id) makes it a subtask; `depends_on`

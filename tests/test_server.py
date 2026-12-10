@@ -733,6 +733,122 @@ class ApiTest(unittest.TestCase):
         self.assertIsNone(as_event["due"])
         self.assertIsNone(as_event["unscheduled_since"])
 
+    def test_habits_are_their_own_kind(self):
+        today = datetime.date.today().isoformat()
+        status, habit = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "gym", "kind": "habit", "do": today, "repeat_days": 2},
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(habit["kind"], "habit")
+        self.assertEqual(habit["repeat_days"], 2)
+        self.assertIsNone(habit["event_date"])
+        self.assertIsNone(habit["parent"])
+
+        # habit requires a repeat interval; plain tasks must not carry one
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "kind": "habit"})[0], 400
+        )
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {"text": "x", "kind": "task", "repeat_days": 3},
+            )[0],
+            400,
+        )
+        # omitting kind with repeat_days implies a habit (back-compat)
+        _, implied = self.call(
+            "POST", "/api/todos", {"text": "old style", "repeat_days": 3}
+        )
+        self.assertEqual(implied["kind"], "habit")
+
+        # habits cannot be subtasks/dependencies or link targets
+        _, task = self.call("POST", "/api/todos", {"text": "plain", "do": today})
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + habit["id"], {"parent": task["id"]})[0],
+            400,
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + task["id"], {"parent": habit["id"]})[0],
+            400,
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + task["id"], {"depends_on": habit["id"]})[
+                0
+            ],
+            400,
+        )
+
+    def test_habit_kind_transitions(self):
+        today = datetime.date.today().isoformat()
+        _, task = self.call("POST", "/api/todos", {"text": "x", "do": today})
+        # task -> habit without repeat is rejected
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + task["id"], {"kind": "habit"})[0],
+            400,
+        )
+        status, habit = self.call(
+            "PATCH",
+            "/api/todos/" + task["id"],
+            {"kind": "habit", "repeat_days": 4},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(habit["kind"], "habit")
+        self.assertEqual(habit["do"], today)
+        # habit -> task clears the interval
+        status, back = self.call(
+            "PATCH", "/api/todos/" + habit["id"], {"kind": "task", "repeat_days": None}
+        )
+        self.assertEqual(
+            (status, back["kind"], back["repeat_days"]), (200, "task", None)
+        )
+        # habit -> event clears habit fields
+        _, habit2 = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "y", "kind": "habit", "do": today, "repeat_days": 1},
+        )
+        status, ev = self.call(
+            "PATCH",
+            "/api/todos/" + habit2["id"],
+            {"kind": "event", "event_date": today},
+        )
+        self.assertEqual((status, ev["kind"], ev["repeat_days"]), (200, "event", None))
+
+    def test_legacy_repeat_tasks_migrate_to_habits_on_load(self):
+        legacy = [
+            {
+                "id": "aaaaaaaaaaaa",
+                "text": "old habit",
+                "done": False,
+                "created": 1700000000,
+                "do": "2026-12-10",
+                "due": None,
+                "start": None,
+                "repeat_days": 7,
+            },
+            {
+                "id": "bbbbbbbbbbbb",
+                "text": "child of habit",
+                "done": False,
+                "created": 1700000001,
+                "do": "2027-01-01",
+                "due": None,
+                "parent": "aaaaaaaaaaaa",
+                "depends_on": "aaaaaaaaaaaa",
+            },
+        ]
+        with open(self.data, "w", encoding="utf-8") as f:
+            json.dump(legacy, f)
+        items = server.Store(self.data).all()
+        by_text = {t["text"]: t for t in items}
+        self.assertEqual(by_text["old habit"]["kind"], "habit")
+        self.assertEqual(by_text["old habit"]["do"], "2026-12-10")
+        self.assertIsNone(by_text["child of habit"]["parent"])
+        self.assertIsNone(by_text["child of habit"]["depends_on"])
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:
