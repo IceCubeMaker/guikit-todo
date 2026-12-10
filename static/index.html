@@ -60,6 +60,9 @@
       #list .gk-li .del {
         margin-left: 4px;
       }
+      #list .gk-li .reschedule {
+        margin-left: 4px;
+      }
       #list .gk-li.done .gk-li-main b {
         color: var(--gk-sub);
         text-decoration: line-through;
@@ -308,7 +311,6 @@
       <div class="head">
         <div>
           <div class="gk-h1">To-do</div>
-          <div class="gk-caption" id="summary">Loading…</div>
         </div>
         <button
           class="gk-btn ghost xs"
@@ -355,6 +357,10 @@
         <div class="details" id="details">
           <div class="editgrid">
             <label class="dfield"
+              ><span>Start</span
+              ><input class="gk-field" id="task-start" type="date"
+            /></label>
+            <label class="dfield"
               ><span>Do</span><input class="gk-field" id="task-do" type="date"
             /></label>
             <label class="dfield"
@@ -384,6 +390,10 @@
           <label class="gk-check expire"
             ><input type="checkbox" id="task-expire" /><i></i
             ><span>Disappear when overdue</span></label
+          >
+          <label class="gk-check expire"
+            ><input type="checkbox" id="task-allow-in-advance" /><i></i
+            ><span>Can check off in advance</span></label
           >
           <label class="gk-check expire"
             ><input type="checkbox" id="task-repeat-from-completion" /><i></i
@@ -428,11 +438,13 @@
         var listEl = $("list"),
           sheet = $("sheet"),
           textEl = $("task-text"),
+          startEl = $("task-start"),
           doEl = $("task-do"),
           dueEl = $("task-due"),
           expireEl = $("task-expire"),
           repeatEl = $("task-repeat"),
           repeatFromCompletionEl = $("task-repeat-from-completion"),
+          allowInAdvanceEl = $("task-allow-in-advance"),
           autoRescheduleEl = $("task-auto-reschedule"),
           submitBtn = $("submit-btn"),
           cancelBtn = $("cancel-btn"),
@@ -458,6 +470,25 @@
         function today() {
           var n = new Date();
           return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+        }
+
+        function pad2(n) {
+          return String(n).padStart(2, "0");
+        }
+
+        function dateISO(d) {
+          d = d || today();
+          return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+        }
+
+        function todayISO() {
+          return dateISO(today());
+        }
+
+        function addDaysISO(iso, days) {
+          var d = parseDate(iso) || today();
+          d.setDate(d.getDate() + days);
+          return dateISO(d);
         }
 
         function parseDate(s) {
@@ -524,6 +555,7 @@
 
         // ── rendering ─────────────────────────────────────────────────────
         var visibleTodos = [];
+        var renderedStartBlockedIds = "";
 
         function dependencyOf(t) {
           if (!t.depends_on) return null;
@@ -537,6 +569,25 @@
         function blockedByDependency(t) {
           var dep = dependencyOf(t);
           return !!dep && !dep.done;
+        }
+
+        function startBlocked(t) {
+          var start = parseDate(t.start);
+          return !!start && start > today();
+        }
+
+        function startBlockedIds() {
+          return todos
+            .filter(startBlocked)
+            .map(function (t) { return t.id; })
+            .sort()
+            .join(",");
+        }
+
+        function inAdvanceBlocked(t) {
+          if (!t.repeat_days || t.allow_in_advance) return false;
+          var scheduled = parseDate(taskDate(t));
+          return !!scheduled && scheduled > today();
         }
 
         function habitStrength(t) {
@@ -553,6 +604,13 @@
           if (t.repeat_from_completion) return false;
           var d = parseDate(taskDate(t));
           return d ? d < today() : false;
+        }
+
+        var UNSCHEDULED_TTL = 7 * 86400;
+
+        function unscheduledExpired(t) {
+          if (t.do || t.due || !t.unscheduled_since) return false;
+          return Date.now() / 1000 - Number(t.unscheduled_since) >= UNSCHEDULED_TTL;
         }
 
         function childrenOf(id) {
@@ -582,15 +640,25 @@
           });
         }
 
+        function scheduledToday(t) {
+          return taskDate(t) === todayISO();
+        }
+
         function rowHTML(t, depth) {
           depth = depth || 0;
           var kids = childrenOf(t.id);
-          var blocked = !t.done && blockedByDependency(t);
-          var checkboxTitle = blocked
-            ? "Can't check off until “" +
-              (dependencyOf(t) ? dependencyOf(t).text : "dependency") +
-              "” is checked off"
-            : "Toggle done";
+          var blocked = !t.done && (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t));
+          var checkboxTitle = !blocked
+            ? "Toggle done"
+            : startBlocked(t)
+              ? "Can't check off before " + dayLabel(t.start)
+              : blockedByDependency(t)
+                ? "Can't check off until “" +
+                  (dependencyOf(t) ? dependencyOf(t).text : "dependency") +
+                  "” is checked off"
+                : inAdvanceBlocked(t)
+                  ? "Can't check off in advance"
+                  : "Toggle done";
           var html =
             '<div class="gk-li' +
             (t.done ? " done" : "") +
@@ -615,6 +683,9 @@
                 "</span>"
               : "") +
             "</div>" +
+            (scheduledToday(t)
+              ? '<button class="gk-btn ghost xs reschedule" type="button" aria-label="Reschedule to next day" title="Reschedule to next day">Reschedule</button>'
+              : "") +
             '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>';
           if (kids.length) {
             html +=
@@ -637,17 +708,10 @@
           });
           visibleTodos = visible;
           renderedCount = visible.length;
-          var active = visible.filter(function (t) {
-            return !t.done;
+          renderedStartBlockedIds = startBlockedIds();
+          var done = visible.filter(function (t) {
+            return t.done;
           }).length;
-          var done = visible.length - active;
-          $("summary").textContent = visible.length
-            ? active
-              ? active + " left"
-              : "All done"
-            : todos.length
-              ? "All caught up"
-              : "Nothing yet";
           $("clear-done").hidden = done === 0;
 
           if (!visible.length) {
@@ -685,6 +749,9 @@
             .map(function (key) {
               var g = groups[key];
               g.items.sort(function (a, b) {
+                var aHasDue = !!a.due,
+                  bHasDue = !!b.due;
+                if (aHasDue !== bHasDue) return aHasDue ? -1 : 1;
                 var da = parseDate(taskDate(a)),
                   db = parseDate(taskDate(b));
                 var ta = da ? da.getTime() : Infinity,
@@ -741,7 +808,7 @@
               render();
             })
             .catch(function () {
-              $("summary").textContent = "Could not load to-dos";
+              gk.toast("Could not load to-dos");
             });
         }
 
@@ -964,12 +1031,14 @@
 
         function fillForm(t) {
           textEl.value = t ? t.text : "";
+          startEl.value = (t && t.start) || "";
           doEl.value = (t && t.do) || "";
           dueEl.value = (t && t.due) || "";
           expireEl.checked = t ? t.expire !== false : true;
           repeatEl.value = t && t.repeat_days ? String(t.repeat_days) : "";
           repeatFromCompletionEl.checked = t ? t.repeat_from_completion === true : false;
           autoRescheduleEl.checked = t ? t.auto_reschedule === true : false;
+          allowInAdvanceEl.checked = t ? t.allow_in_advance === true : false;
           submitBtn.textContent = t ? "Save" : "Add";
           deleteBtn.hidden = !t;
 
@@ -1019,12 +1088,14 @@
           }
           var body = {
             text: text,
+            start: startEl.value || null,
             do: doEl.value || null,
             due: dueEl.value || null,
             expire: expireEl.checked,
             repeat_days: repeatEl.value ? Number(repeatEl.value) : null,
             repeat_from_completion: repeatFromCompletionEl.checked,
             auto_reschedule: autoRescheduleEl.checked,
+            allow_in_advance: allowInAdvanceEl.checked,
             parent: parentPicker.value || null,
             depends_on: dependencyPicker.value || null,
           };
@@ -1039,12 +1110,14 @@
                   old.text = t.text;
                   old.do = t.do;
                   old.due = t.due;
+                  old.start = t.start || null;
                   old.expire = t.expire;
                   old.do = t.do;
                   old.due = t.due;
                   old.repeat_days = t.repeat_days || null;
                   old.repeat_from_completion = t.repeat_from_completion === true;
                   old.auto_reschedule = t.auto_reschedule === true;
+                  old.allow_in_advance = t.allow_in_advance === true;
                   old.parent = t.parent || null;
                   old.depends_on = t.depends_on || null;
                 }
@@ -1140,15 +1213,21 @@
           var t = todos.filter(function (x) {
             return x.id === id;
           })[0];
-          if (done && t && blockedByDependency(t)) {
+          if (done && t && (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t))) {
             e.target.checked = false;
             render();
-            var dep = dependencyOf(t);
-            gk.toast(
-              "Can't check off until “" +
-                (dep ? dep.text : "dependency") +
-                "” is checked off",
-            );
+            if (startBlocked(t)) {
+              gk.toast("Can't check off before " + dayLabel(t.start));
+            } else if (blockedByDependency(t)) {
+              var dep = dependencyOf(t);
+              gk.toast(
+                "Can't check off until “" +
+                  (dep ? dep.text : "dependency") +
+                  "” is checked off",
+              );
+            } else {
+              gk.toast("Can't check off in advance");
+            }
             return;
           }
           if (t) t.done = done;
@@ -1164,7 +1243,37 @@
             });
         });
 
+        function rescheduleTask(id, days) {
+          var t = todos.filter(function (x) {
+            return x.id === id;
+          })[0];
+          if (!t) return;
+          var key = t.due ? "due" : "do";
+          var scheduled = t.due || t.do || todayISO();
+          var nextDay = addDaysISO(scheduled, days || 1);
+          var patch = {};
+          patch[key] = nextDay;
+          t[key] = nextDay;
+          render();
+          api("PATCH", "/api/todos/" + id, patch)
+            .then(function (updated) {
+              if (updated) Object.assign(t, updated);
+              render();
+            })
+            .catch(function () {
+              gk.toast("Could not reschedule");
+              load();
+            });
+        }
+
         listEl.addEventListener("click", function (e) {
+          var rescheduleBtn = e.target.closest(".reschedule");
+          if (rescheduleBtn) {
+            var rid = rescheduleBtn.closest(".gk-li").dataset.id;
+            rescheduleTask(rid, 1);
+            return;
+          }
+
           var btn = e.target.closest(".del");
           if (btn) {
             var id = btn.closest(".gk-li").dataset.id;
@@ -1247,7 +1356,13 @@
           var left = todos.filter(function (t) {
             return !isExpired(t);
           }).length;
-          if (left !== renderedCount || todos.some(needsAutoReschedule)) load();
+          if (
+            left !== renderedCount ||
+            todos.some(needsAutoReschedule) ||
+            todos.some(unscheduledExpired)
+          )
+            load();
+          else if (renderedStartBlockedIds !== startBlockedIds()) render();
         }, 30000);
       })();
     </script>

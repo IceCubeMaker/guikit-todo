@@ -8,21 +8,30 @@ Python server that persists items to a JSON file.
 - REST API (`/api/todos`) so the list survives reloads and is shared across browsers.
 - Same look as the rest of the machine: colours come from guikit roles, so it restyles with the theme.
 - One bottom composer for adding and editing (like Todoist): type a task and press Add, or tap a
-  task to open the same sheet with its name, Do/Due dates and options.
-- **Due** and **do** dates per task. The list is grouped by the task's day (due, else do):
+  task to open the same sheet with its name, Start/Do/Due dates and options.
+- **Start**, **due** and **do** dates per task. Start blocks checking a task off until that day;
+  the list is grouped by the task's day (due, else do):
   each of the next 7 days, then `Next week`, `In 2 weeks`, `In 3 weeks`, `In a month`, `In 2 months`…
   `In half a year`, `In a year`, `In 2 years`…, with `Today` first, then `No date`, `Overdue`.
   The `Today` section has a progress bar (`done / total`, including rendered subtasks, `0%` when
   empty); it updates as tasks are checked off.
 - Tasks **expire by default**: once their day (due, else do) has passed they vanish. Untick
   *Disappear when overdue* in the sheet to keep one around.
+- **Unscheduled cleanup:** a task with neither *Do* nor *Due* is auto-deleted after **7 days**
+  unscheduled. `unscheduled_since` tracks when it became unscheduled; scheduling clears it;
+  removing the last date restarts it. The server prunes on read; an open page re-checks.
 - **Subtasks:** pick another task under *Subtask of* in the editor; subtasks render indented
   under their parent. Unlimited nesting; deleting a parent promotes its subtasks. (No dragging.)
 - **Dependencies:** pick another task under *Depends on*; a task can't be checked off until its
   dependency is checked off. Cycles, self-references, and missing targets are rejected.
 - **Habits / repeating tasks:** set *Repeat every* N days (interval of your choice); checking one
   off reschedules it to the next occurrence instead of finishing it; you can check it off in
-  advance and it jumps another interval; habits never expire. 
+  advance and it jumps another interval; scheduled habits aren't removed when a scheduled day
+  passes. Unscheduled habits are subject to the 7-day unscheduled cleanup. 
+- **Can check off in advance** (habits): when off, scheduled-future checkoffs are rejected;
+  when on, checking off in advance advances another interval. (Independently, *Start* can block
+  checkoff until a date.)
+  
   - **Habit strength `0..100`:** shown on repeating tasks; `round(100 * checkoffs /
     (checkoffs + expired_reschedules))`, clamped `0..100`, `0` before any history. `checkoffs`
     counts habit checkoffs; `expired_reschedules` counts expired reschedules. Specifically,
@@ -61,14 +70,16 @@ deploy/              systemd unit used to host it on franz2
 | Method | Path | Body | Does |
 |---|---|---|---|
 | `GET` | `/api/todos` | — | list all to-dos |
-| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "repeat_from_completion": false, "auto_reschedule": false}` | create one (`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`repeat_from_completion`/`auto_reschedule` optional; `expire` defaults to `true`, repeat options default `false`, `repeat_days` blank = one-off) |
-| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"repeat_days": N or null, "repeat_from_completion": true, "auto_reschedule": true}` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link; habit checkoff reschedules) |
+| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "repeat_from_completion": false, "auto_reschedule": false, "allow_in_advance": false}` | create one (`start`/`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`repeat_from_completion`/`auto_reschedule`/`allow_in_advance` optional; `expire` defaults to `true`, repeat/start options default `false`, `repeat_days` blank = one-off) |
+| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"start": "YYYY-MM-DD" or null, "do": "YYYY-MM-DD" or null, "due": "YYYY-MM-DD" or null}` / `{"repeat_days": N or null, "repeat_from_completion": true, "auto_reschedule": true, "allow_in_advance": true}` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link; habit checkoff reschedules) |
 | `DELETE` | `/api/todos/<id>` | — | delete one (subtasks promoted; dependency links cleared) |
 
-A task is `{id, text, done, created, do, due, expire, parent, depends_on, repeat_days,
-repeat_from_completion, auto_reschedule}`; `do`/`due` are `YYYY-MM-DD` strings or `null`, `expire`
-(default `true`) makes it vanish once its day has passed, `parent` (`null` or a task id) makes it a
-subtask, `depends_on` (`null` or a task id) blocks checking it off until that task is checked off,
+A task is `{id, text, done, created, start, do, due, expire, parent, depends_on, repeat_days,
+repeat_from_completion, auto_reschedule, allow_in_advance, unscheduled_since, habit_checkoffs,
+habit_expired_reschedules, habit_strength}`; `start`/`do`/`due` are `YYYY-MM-DD` strings or `null`.
+`start` blocks checking off before that date; `expire` (default `true`) makes it vanish once its
+scheduled day has passed; `parent` (`null` or a task id) makes it a subtask; `depends_on`
+(`null` or a task id) blocks checking it off until that task is checked off;
 `repeat_days` (`null` or positive integer) makes it a repeating habit scheduled on `due` else `do`,
 `repeat_from_completion` / `auto_reschedule` (both default `false`) tune rescheduling,
 `habit_checkoffs` / `habit_expired_reschedules` count history, `habit_strength` (0-100) is derived. 

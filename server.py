@@ -135,6 +135,33 @@ def habit_strength(todo):
     return max(0, min(100, round(100 * checked / total)))
 
 
+UNSCHEDULED_TTL = 7 * 86400
+
+
+def unscheduled_expired(todo, now=None):
+    """True when a task has remained scheduleless (`do` and `due` empty) for 7 days."""
+    if todo.get("do") or todo.get("due"):
+        return False
+    try:
+        since = float(todo.get("unscheduled_since") or 0)
+    except (TypeError, ValueError):
+        since = 0
+    if since <= 0:
+        return False
+    now = time.time() if now is None else now
+    return now - since >= UNSCHEDULED_TTL
+
+
+def _check_start_date(todo, today=None):
+    """Raise ValueError when checking off before the optional `start` date."""
+    start = todo.get("start")
+    if not start:
+        return
+    today_iso = today or datetime.date.today().isoformat()
+    if start > today_iso:
+        raise ValueError("cannot check off before start date")
+
+
 def _descendants(items, tid, key):
     """Ids reachable from `tid` by following `key` (e.g. children / dependents)."""
     out = set()
@@ -186,7 +213,7 @@ def expired(todo, today=None):
     """True when a task's day (due, else do) has passed and it still expires.
 
     Tasks expire by default: only an explicit `expire: false` keeps them around.
-    Recurring habits are never expired away.
+    Recurring habits aren't expired away by scheduled-day checks.
     """
     if todo.get("repeat_days"):
         return False
@@ -235,6 +262,29 @@ class Store:
                 t["auto_reschedule"] = False
             else:
                 t["auto_reschedule"] = bool(t.get("auto_reschedule"))
+            if "start" not in t or t.get("start") in (None, ""):
+                t["start"] = None
+            else:
+                try:
+                    t["start"] = clean_date(t["start"])
+                except ValueError:
+                    t["start"] = None
+            if "allow_in_advance" not in t:
+                t["allow_in_advance"] = False
+            else:
+                t["allow_in_advance"] = bool(t.get("allow_in_advance"))
+            if t.get("do") or t.get("due"):
+                t["unscheduled_since"] = None
+            elif "unscheduled_since" not in t or t.get("unscheduled_since") in (None, ""):
+                try:
+                    t["unscheduled_since"] = float(t.get("created") or time.time())
+                except (TypeError, ValueError):
+                    t["unscheduled_since"] = time.time()
+            else:
+                try:
+                    t["unscheduled_since"] = float(t["unscheduled_since"])
+                except (TypeError, ValueError):
+                    t["unscheduled_since"] = time.time()
             try:
                 t["habit_checkoffs"] = max(0, int(t.get("habit_checkoffs") or 0))
             except (TypeError, ValueError):
@@ -258,7 +308,11 @@ class Store:
     def all(self):
         with self.lock:
             changed = False
-            removed = {t["id"] for t in self.items if expired(t)}
+            removed = {
+                t["id"]
+                for t in self.items
+                if expired(t) or unscheduled_expired(t)
+            }
             if removed:
                 # promote children of expired tasks so they don't disappear silently
                 kept = []
@@ -306,6 +360,8 @@ class Store:
         repeat_days=None,
         repeat_from_completion=False,
         auto_reschedule=False,
+        allow_in_advance=False,
+        start=None,
     ):
         text = (text or "").strip()
         if not text:
@@ -315,22 +371,29 @@ class Store:
             depends_on = _link(
                 self.items, None, "depends_on", depends_on, "depends_on", "depend on"
             )
+            created = time.time()
+            clean_do = clean_date(do)
+            clean_due = clean_date(due)
+            scheduled = bool(clean_do or clean_due)
             todo = {
                 "id": uuid.uuid4().hex[:12],
                 "text": text,
                 "done": False,
-                "created": time.time(),
-                "do": clean_date(do),
-                "due": clean_date(due),
+                "created": created,
+                "do": clean_do,
+                "due": clean_due,
+                "start": clean_date(start),
                 "expire": True if expire is None else bool(expire),
                 "parent": parent,
                 "depends_on": depends_on,
                 "repeat_days": clean_repeat_days(repeat_days),
                 "repeat_from_completion": bool(repeat_from_completion),
                 "auto_reschedule": bool(auto_reschedule),
+                "allow_in_advance": bool(allow_in_advance),
                 "habit_checkoffs": 0,
                 "habit_expired_reschedules": 0,
                 "habit_strength": 0,
+                "unscheduled_since": None if scheduled else created,
             }
             self.items.append(todo)
             self._save()
@@ -342,12 +405,13 @@ class Store:
                 if todo["id"] != tid:
                     continue
                 new = dict(todo)
+                scheduled_before = bool(todo.get("do") or todo.get("due"))
                 if "text" in fields and str(fields["text"]).strip():
                     new["text"] = str(fields["text"]).strip()
                 checkoff_requested = bool(fields.get("done")) if "done" in fields else False
                 if "done" in fields:
                     new["done"] = bool(fields["done"])
-                for key in ("do", "due"):
+                for key in ("do", "due", "start"):
                     if key in fields:
                         new[key] = clean_date(fields[key])
                 if "expire" in fields:
@@ -358,6 +422,8 @@ class Store:
                     new["repeat_from_completion"] = bool(fields["repeat_from_completion"])
                 if "auto_reschedule" in fields:
                     new["auto_reschedule"] = bool(fields["auto_reschedule"])
+                if "allow_in_advance" in fields:
+                    new["allow_in_advance"] = bool(fields["allow_in_advance"])
                 if "parent" in fields:
                     new["parent"] = _link(
                         self.items,
@@ -379,11 +445,28 @@ class Store:
                 repeat_days = int(new.get("repeat_days") or 0)
                 habit_checkoff = checkoff_requested and repeat_days > 0
                 if new.get("done") or habit_checkoff:
+                    _check_start_date(new)
                     _check_dependency(self.items, new.get("depends_on"))
+                    if habit_checkoff:
+                        scheduled = new.get("due") or new.get("do")
+                        today_iso = datetime.date.today().isoformat()
+                        if (
+                            scheduled
+                            and scheduled > today_iso
+                            and not new.get("allow_in_advance")
+                        ):
+                            raise ValueError("cannot check off in advance")
                 if habit_checkoff:
                     _reschedule_habit(new, repeat_days)
                 elif new.get("repeat_days") and new.get("done"):
                     new["done"] = False
+                scheduled_after = bool(new.get("do") or new.get("due"))
+                if scheduled_after:
+                    new["unscheduled_since"] = None
+                elif scheduled_before:
+                    new["unscheduled_since"] = time.time()
+                elif not new.get("unscheduled_since"):
+                    new["unscheduled_since"] = time.time()
                 todo.clear()
                 todo.update(new)
                 self._save()
@@ -485,15 +568,17 @@ class Handler(BaseHTTPRequestHandler):
             body = self._body()
             try:
                 created = self.store.add(
-                    body.get("text"),
-                    body.get("do"),
-                    body.get("due"),
-                    body.get("expire", True),
-                    body.get("parent"),
-                    body.get("depends_on"),
-                    body.get("repeat_days"),
-                    body.get("repeat_from_completion", False),
-                    body.get("auto_reschedule", False),
+                    text=body.get("text"),
+                    do=body.get("do"),
+                    due=body.get("due"),
+                    expire=body.get("expire", True),
+                    parent=body.get("parent"),
+                    depends_on=body.get("depends_on"),
+                    repeat_days=body.get("repeat_days"),
+                    repeat_from_completion=body.get("repeat_from_completion", False),
+                    auto_reschedule=body.get("auto_reschedule", False),
+                    allow_in_advance=body.get("allow_in_advance", False),
+                    start=body.get("start"),
                 )
             except ValueError as exc:
                 return self._json({"error": str(exc)}, 400)

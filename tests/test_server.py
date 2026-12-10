@@ -224,7 +224,9 @@ class ApiTest(unittest.TestCase):
         today = datetime.date.today()
         start = (today + datetime.timedelta(days=1)).isoformat()
         _, t = self.call(
-            "POST", "/api/todos", {"text": "habit", "do": start, "repeat_days": 3}
+            "POST",
+            "/api/todos",
+            {"text": "habit", "do": start, "repeat_days": 3, "allow_in_advance": True},
         )
         # check off in advance; each checkoff jumps another interval; never `done`
         status, u1 = self.call("PATCH", "/api/todos/" + t["id"], {"done": True})
@@ -282,6 +284,7 @@ class ApiTest(unittest.TestCase):
                 "do": start,
                 "repeat_days": 4,
                 "repeat_from_completion": True,
+                "allow_in_advance": True,
             },
         )
         self.assertTrue(from_done["repeat_from_completion"])
@@ -405,6 +408,141 @@ class ApiTest(unittest.TestCase):
         h = next(t for t in items if t["id"] == habit["id"])
         self.assertEqual(h["habit_expired_reschedules"], 0)
         self.assertEqual(h["habit_strength"], 0)
+
+    def test_unscheduled_tasks_deleted_after_7_days(self):
+        _, t = self.call("POST", "/api/todos", {"text": "inbox item"})
+        self.assertIsNone(t["do"])
+        self.assertIsNone(t["due"])
+        self.assertGreater(t["unscheduled_since"], 0)
+
+        store = server.Handler.store
+        with store.lock:
+            item = next(x for x in store.items if x["id"] == t["id"])
+            item["unscheduled_since"] = (
+                datetime.datetime.now().timestamp() - 7 * 86400 - 1
+            )
+            store._save()
+        _, items = self.call("GET", "/api/todos")
+        self.assertEqual([x["text"] for x in items if x["id"] == t["id"]], [])
+        self.assertNotIn(t["id"], [x["id"] for x in items])
+
+    def test_unscheduled_after_7_days_boundary_and_scheduled_tasks_kept(self):
+        _, t = self.call("POST", "/api/todos", {"text": "fresh inbox"})
+        store = server.Handler.store
+        with store.lock:
+            item = next(x for x in store.items if x["id"] == t["id"])
+            item["unscheduled_since"] = (
+                datetime.datetime.now().timestamp() - 7 * 86400 + 30
+            )
+            store._save()
+        _, items = self.call("GET", "/api/todos")
+        self.assertIn(t["id"], [x["id"] for x in items])
+
+        tomorrow = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
+        _, scheduled = self.call(
+            "POST", "/api/todos", {"text": "scheduled", "do": tomorrow}
+        )
+        with store.lock:
+            item = next(x for x in store.items if x["id"] == scheduled["id"])
+            item["unscheduled_since"] = 1  # stale; irrelevant while scheduled
+            store._save()
+        _, items = self.call("GET", "/api/todos")
+        self.assertIn(scheduled["id"], [x["id"] for x in items])
+
+    def test_unscheduled_clock_restarts_when_date_cleared_and_cleared_when_set(self):
+        today = datetime.date.today().isoformat()
+        _, t = self.call("POST", "/api/todos", {"text": "x", "do": today})
+        self.assertIsNone(t["unscheduled_since"])
+
+        store = server.Handler.store
+        with store.lock:
+            item = next(x for x in store.items if x["id"] == t["id"])
+            item["unscheduled_since"] = 1
+            store._save()
+        _, scheduled = self.call("PATCH", "/api/todos/" + t["id"], {"do": today})
+        self.assertIsNone(scheduled["unscheduled_since"])
+
+        _, cleared = self.call("PATCH", "/api/todos/" + t["id"], {"do": None})
+        self.assertGreater(cleared["unscheduled_since"], 1)
+        self.assertIsNone(cleared["due"])
+        # cleared recently: not immediately deleted even if created long ago
+        with store.lock:
+            item = next(x for x in store.items if x["id"] == t["id"])
+            item["created"] = 1
+            store._save()
+        _, items = self.call("GET", "/api/todos")
+        self.assertIn(t["id"], [x["id"] for x in items])
+
+    def test_start_date_blocks_checkoff_until_start(self):
+        today = datetime.date.today()
+        start = today + datetime.timedelta(days=2)
+        _, t = self.call("POST", "/api/todos", {"text": "x"})
+        self.assertIsNone(t["start"])
+        _, t = self.call("PATCH", "/api/todos/" + t["id"], {"start": start.isoformat()})
+        self.assertEqual(t["start"], start.isoformat())
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + t["id"], {"done": True})[0], 400
+        )
+        _, ok = self.call(
+            "PATCH",
+            "/api/todos/" + t["id"],
+            {"start": today.isoformat(), "done": True},
+        )
+        self.assertTrue(ok["done"])
+        # can uncheck even if start is in the future
+        self.call("PATCH", "/api/todos/" + t["id"], {"done": False})
+        _, blocked = self.call(
+            "PATCH", "/api/todos/" + t["id"], {"start": start.isoformat()}
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + t["id"], {"done": True})[0], 400
+        )
+        # clearing start allows checkoff
+        _, unblocked = self.call("PATCH", "/api/todos/" + t["id"], {"start": None})
+        self.assertIsNone(unblocked["start"])
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + t["id"], {"done": True})[0], 200
+        )
+        # invalid start rejected
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + t["id"], {"start": "nope"})[0], 400
+        )
+
+    def test_habit_allow_in_advance(self):
+        today = datetime.date.today()
+        tomorrow = (today + datetime.timedelta(days=1)).isoformat()
+        _, habit = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "habit", "do": tomorrow, "repeat_days": 3},
+        )
+        self.assertFalse(habit["allow_in_advance"])
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + habit["id"], {"done": True})[0], 400
+        )
+        _, allowed = self.call(
+            "PATCH", "/api/todos/" + habit["id"], {"allow_in_advance": True}
+        )
+        self.assertTrue(allowed["allow_in_advance"])
+        _, checked = self.call("PATCH", "/api/todos/" + habit["id"], {"done": True})
+        self.assertFalse(checked["done"])
+        self.assertEqual(
+            checked["do"], (today + datetime.timedelta(days=4)).isoformat()
+        )
+
+        _, strict = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "strict habit",
+                "do": tomorrow,
+                "repeat_days": 3,
+                "allow_in_advance": False,
+            },
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + strict["id"], {"done": True})[0], 400
+        )
 
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
