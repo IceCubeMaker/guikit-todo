@@ -195,6 +195,162 @@ class ApiTest(unittest.TestCase):
             self.call("PATCH", "/api/todos/" + a["id"], {"depends_on": b["id"]})[0], 400
         )
 
+    def test_repeat_days_validation_and_habits_do_not_expire(self):
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "repeat_days": 0})[0], 400
+        )
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "repeat_days": -1})[0], 400
+        )
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "repeat_days": 1.5})[0], 400
+        )
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "repeat_days": "nope"})[0],
+            400,
+        )
+        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        _, habit = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "water plants", "do": yesterday, "repeat_days": 7},
+        )
+        self.assertEqual(habit["repeat_days"], 7)
+        self.assertFalse(habit["repeat_from_completion"])
+        status, items = self.call("GET", "/api/todos")
+        self.assertEqual([t["text"] for t in items], ["water plants"])
+
+    def test_habit_checkoff_reschedules_interval(self):
+        today = datetime.date.today()
+        start = (today + datetime.timedelta(days=1)).isoformat()
+        _, t = self.call(
+            "POST", "/api/todos", {"text": "habit", "do": start, "repeat_days": 3}
+        )
+        # check off in advance; each checkoff jumps another interval; never `done`
+        status, u1 = self.call("PATCH", "/api/todos/" + t["id"], {"done": True})
+        self.assertEqual(status, 200)
+        self.assertFalse(u1["done"])
+        self.assertEqual(u1["do"], (today + datetime.timedelta(days=4)).isoformat())
+        _, u2 = self.call("PATCH", "/api/todos/" + t["id"], {"done": True})
+        self.assertEqual(u2["do"], (today + datetime.timedelta(days=7)).isoformat())
+        self.assertFalse(u2["done"])
+
+    def test_habit_checkoff_reschedules_due_else_do_and_defaults_to_today(self):
+        today = datetime.date.today().isoformat()
+        _, due_task = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "due habit",
+                "do": "2026-01-01",
+                "due": today,
+                "repeat_days": 5,
+            },
+        )
+        _, u = self.call("PATCH", "/api/todos/" + due_task["id"], {"done": True})
+        self.assertEqual(u["do"], "2026-01-01")  # untouched
+        self.assertEqual(
+            u["due"],
+            (datetime.date.today() + datetime.timedelta(days=5)).isoformat(),
+        )
+
+        _, no_date = self.call(
+            "POST", "/api/todos", {"text": "no date", "repeat_days": 2}
+        )
+        _, v = self.call("PATCH", "/api/todos/" + no_date["id"], {"done": True})
+        self.assertEqual(
+            v["do"], (datetime.date.today() + datetime.timedelta(days=2)).isoformat()
+        )
+
+    def test_habit_repeat_from_completion(self):
+        today = datetime.date.today()
+        start = today.isoformat()
+        _, scheduled = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "scheduled", "do": start, "repeat_days": 4},
+        )
+        _, u1 = self.call("PATCH", "/api/todos/" + scheduled["id"], {"done": True})
+        # default: advance from currently scheduled day
+        self.assertEqual(u1["do"], (today + datetime.timedelta(days=4)).isoformat())
+
+        _, from_done = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "from done",
+                "do": start,
+                "repeat_days": 4,
+                "repeat_from_completion": True,
+            },
+        )
+        self.assertTrue(from_done["repeat_from_completion"])
+        _, v1 = self.call("PATCH", "/api/todos/" + from_done["id"], {"done": True})
+        self.assertEqual(v1["do"], (today + datetime.timedelta(days=4)).isoformat())
+        _, v2 = self.call("PATCH", "/api/todos/" + from_done["id"], {"done": True})
+        self.assertEqual(v2["do"], (today + datetime.timedelta(days=8)).isoformat())
+
+        # Option ON changes which anchor is used when scheduled < today
+        _, overdue = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "overdue from done",
+                "do": (today - datetime.timedelta(days=10)).isoformat(),
+                "repeat_days": 4,
+                "repeat_from_completion": True,
+            },
+        )
+        _, w1 = self.call("PATCH", "/api/todos/" + overdue["id"], {"done": True})
+        self.assertEqual(w1["do"], (today + datetime.timedelta(days=4)).isoformat())
+
+    def test_auto_reschedule_if_expired(self):
+        today = datetime.date.today()
+        # daily habit scheduled 3 days ago
+        start = (today - datetime.timedelta(days=3)).isoformat()
+        _, habit = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "daily", "do": start, "repeat_days": 1, "auto_reschedule": True},
+        )
+        self.assertTrue(habit["auto_reschedule"])
+        status, items = self.call("GET", "/api/todos")
+        d = {t["text"]: t for t in items}
+        self.assertEqual(d["daily"]["do"], today.isoformat())
+        self.assertFalse(d["daily"]["done"])
+
+    def test_auto_reschedule_rolls_forward_whole_intervals(self):
+        today = datetime.date.today()
+        start = (today - datetime.timedelta(days=10)).isoformat()
+        self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "weekly",
+                "do": start,
+                "repeat_days": 3,
+                "auto_reschedule": True,
+            },
+        )
+        _, items = self.call("GET", "/api/todos")
+        t = [x for x in items if x["text"] == "weekly"][0]
+        scheduled = datetime.date.fromisoformat(start)
+        k = 1
+        target = scheduled + datetime.timedelta(days=3)
+        while target < today:
+            k += 1
+            target = scheduled + datetime.timedelta(days=3 * k)
+        self.assertEqual(t.do if hasattr(t, "do") else t["do"], target.isoformat())
+        # leave a non-auto habit overdue
+        _, keep = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "keep overdue", "do": start, "repeat_days": 3},
+        )
+        _, items = self.call("GET", "/api/todos")
+        kt = [x for x in items if x["text"] == "keep overdue"][0]
+        self.assertEqual(kt["do"], start)
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

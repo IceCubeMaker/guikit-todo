@@ -43,6 +43,80 @@ def clean_date(value):
     return value
 
 
+def clean_repeat_days(value):
+    """Validate repeat interval in days; empty/None -> None."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool):
+        raise ValueError("repeat_days must be a positive integer")
+    try:
+        num = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("repeat_days must be a positive integer")
+    if num < 1:
+        raise ValueError("repeat_days must be a positive integer")
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError("repeat_days must be a positive integer")
+    if isinstance(value, str):
+        try:
+            stripped = value.strip()
+            if stripped != str(int(stripped)):
+                raise ValueError
+        except ValueError:
+            raise ValueError("repeat_days must be a positive integer")
+    return num
+
+
+def _add_days(date_iso, days):
+    return (
+        datetime.date.fromisoformat(date_iso) + datetime.timedelta(days=days)
+    ).isoformat()
+
+
+def _reschedule_expired_habit(todo, today=None):
+    """Roll an overdue recurring task forward to its next in-schedule occurrence."""
+    if not todo.get("repeat_days") or not todo.get("auto_reschedule"):
+        return False
+    if todo.get("done"):
+        return False
+    today_iso = today or datetime.date.today().isoformat()
+    if todo.get("due"):
+        key = "due"
+    elif todo.get("do"):
+        key = "do"
+    else:
+        return False
+    scheduled_iso = todo.get(key)
+    if not scheduled_iso or scheduled_iso >= today_iso:
+        return False
+    scheduled = datetime.date.fromisoformat(scheduled_iso)
+    today_date = datetime.date.fromisoformat(today_iso)
+    interval = int(todo["repeat_days"])
+    delta_days = (today_date - scheduled).days
+    if delta_days <= 0:
+        return False
+    steps = max(1, (delta_days + interval - 1) // interval)
+    todo[key] = _add_days(scheduled_iso, steps * interval)
+    return True
+
+
+def _reschedule_habit(todo, interval):
+    """Advance a recurring task's scheduled day (`due`, else `do`) by `interval` days."""
+    today = datetime.date.today().isoformat()
+    if todo.get("due"):
+        key = "due"
+    elif todo.get("do"):
+        key = "do"
+    else:
+        key = "do"
+    scheduled = todo.get(key) or today
+    anchor = scheduled
+    if todo.get("repeat_from_completion"):
+        anchor = max(anchor, today)
+    todo[key] = _add_days(anchor, interval)
+    todo["done"] = False
+
+
 def _descendants(items, tid, key):
     """Ids reachable from `tid` by following `key` (e.g. children / dependents)."""
     out = set()
@@ -94,7 +168,10 @@ def expired(todo, today=None):
     """True when a task's day (due, else do) has passed and it still expires.
 
     Tasks expire by default: only an explicit `expire: false` keeps them around.
+    Recurring habits are never expired away.
     """
+    if todo.get("repeat_days"):
+        return False
     if not todo.get("expire", True) or todo.get("done"):
         return False
     day = todo.get("due") or todo.get("do")
@@ -125,6 +202,21 @@ class Store:
                     t[key] = None
                 elif t[key] not in ids:
                     t[key] = None
+            if "repeat_days" not in t:
+                t["repeat_days"] = None
+            else:
+                try:
+                    t["repeat_days"] = clean_repeat_days(t.get("repeat_days"))
+                except ValueError:
+                    t["repeat_days"] = None
+            if "repeat_from_completion" not in t:
+                t["repeat_from_completion"] = False
+            else:
+                t["repeat_from_completion"] = bool(t.get("repeat_from_completion"))
+            if "auto_reschedule" not in t:
+                t["auto_reschedule"] = False
+            else:
+                t["auto_reschedule"] = bool(t.get("auto_reschedule"))
         return items
 
     def _save(self):
@@ -136,9 +228,26 @@ class Store:
 
     def all(self):
         with self.lock:
-            kept = [t for t in self.items if not expired(t)]
-            if len(kept) != len(self.items):
-                self.items = kept
+            changed = False
+            removed = {t["id"] for t in self.items if expired(t)}
+            if removed:
+                # promote children of expired tasks so they don't disappear silently
+                kept = []
+                for t in self.items:
+                    if t["id"] in removed:
+                        continue
+                    if t.get("parent") in removed:
+                        # walk up until non-removed ancestor
+                        p = t.get("parent")
+                        seen = set()
+                        while p in removed and p not in seen:
+                            seen.add(p)
+                            p = next(
+                                (x.get("parent") for x in self.items if x["id"] == p),
+                                None,
+                            )
+                        t["parent"] = p
+                    kept.append(t)
                 ids = {t["id"] for t in kept}
                 for t in kept:
                     if t.get("parent") not in (None, "") and t["parent"] not in ids:
@@ -148,10 +257,27 @@ class Store:
                         and t["depends_on"] not in ids
                     ):
                         t["depends_on"] = None
+                self.items = kept
+                changed = True
+            for t in self.items:
+                if _reschedule_expired_habit(t):
+                    changed = True
+            if changed:
                 self._save()
             return list(self.items)
 
-    def add(self, text, do=None, due=None, expire=True, parent=None, depends_on=None):
+    def add(
+        self,
+        text,
+        do=None,
+        due=None,
+        expire=True,
+        parent=None,
+        depends_on=None,
+        repeat_days=None,
+        repeat_from_completion=False,
+        auto_reschedule=False,
+    ):
         text = (text or "").strip()
         if not text:
             raise ValueError("empty text")
@@ -170,6 +296,9 @@ class Store:
                 "expire": True if expire is None else bool(expire),
                 "parent": parent,
                 "depends_on": depends_on,
+                "repeat_days": clean_repeat_days(repeat_days),
+                "repeat_from_completion": bool(repeat_from_completion),
+                "auto_reschedule": bool(auto_reschedule),
             }
             self.items.append(todo)
             self._save()
@@ -183,6 +312,7 @@ class Store:
                 new = dict(todo)
                 if "text" in fields and str(fields["text"]).strip():
                     new["text"] = str(fields["text"]).strip()
+                checkoff_requested = bool(fields.get("done")) if "done" in fields else False
                 if "done" in fields:
                     new["done"] = bool(fields["done"])
                 for key in ("do", "due"):
@@ -190,6 +320,12 @@ class Store:
                         new[key] = clean_date(fields[key])
                 if "expire" in fields:
                     new["expire"] = bool(fields["expire"])
+                if "repeat_days" in fields:
+                    new["repeat_days"] = clean_repeat_days(fields["repeat_days"])
+                if "repeat_from_completion" in fields:
+                    new["repeat_from_completion"] = bool(fields["repeat_from_completion"])
+                if "auto_reschedule" in fields:
+                    new["auto_reschedule"] = bool(fields["auto_reschedule"])
                 if "parent" in fields:
                     new["parent"] = _link(
                         self.items,
@@ -208,8 +344,14 @@ class Store:
                         "depends_on",
                         "depend on",
                     )
-                if new.get("done"):
+                repeat_days = int(new.get("repeat_days") or 0)
+                habit_checkoff = checkoff_requested and repeat_days > 0
+                if new.get("done") or habit_checkoff:
                     _check_dependency(self.items, new.get("depends_on"))
+                if habit_checkoff:
+                    _reschedule_habit(new, repeat_days)
+                elif new.get("repeat_days") and new.get("done"):
+                    new["done"] = False
                 todo.clear()
                 todo.update(new)
                 self._save()
@@ -317,6 +459,9 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("expire", True),
                     body.get("parent"),
                     body.get("depends_on"),
+                    body.get("repeat_days"),
+                    body.get("repeat_from_completion", False),
+                    body.get("auto_reschedule", False),
                 )
             except ValueError as exc:
                 return self._json({"error": str(exc)}, 400)

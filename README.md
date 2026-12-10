@@ -18,6 +18,15 @@ Python server that persists items to a JSON file.
   under their parent. Unlimited nesting; deleting a parent promotes its subtasks. (No dragging.)
 - **Dependencies:** pick another task under *Depends on*; a task can't be checked off until its
   dependency is checked off. Cycles, self-references, and missing targets are rejected.
+- **Habits / repeating tasks:** set *Repeat every* N days (interval of your choice); checking one
+  off reschedules it to the next occurrence instead of finishing it; you can check it off in
+  advance and it jumps another interval; habits never expire. 
+  - *Schedule next interval from completion* (off by default): when checking off, advance from the
+    currently scheduled day or today, whichever is later, instead of strictly advancing from the
+    original scheduled day.
+  - *Auto-reschedule if expired* (off by default): if an unchecked habit's scheduled day passed,
+    it is automatically rolled forward in whole intervals to its next upcoming occurrence (not
+    left overdue; it is not checked off for you).
 
 ## Run
 
@@ -44,16 +53,19 @@ deploy/              systemd unit used to host it on franz2
 | Method | Path | Body | Does |
 |---|---|---|---|
 | `GET` | `/api/todos` | — | list all to-dos |
-| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>"}` | create one (`do`/`due`/`expire`/`parent`/`depends_on` optional; `expire` defaults to `true`) |
+| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "repeat_from_completion": false, "auto_reschedule": false}` | create one (`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`repeat_from_completion`/`auto_reschedule` optional; `expire` defaults to `true`, repeat options default `false`, `repeat_days` blank = one-off) |
 | `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link) |
 | `DELETE` | `/api/todos/<id>` | — | delete one (subtasks promoted; dependency links cleared) |
 
-A task is `{id, text, done, created, do, due, expire, parent, depends_on}`; `do`/`due` are
-`YYYY-MM-DD` strings or `null`, `expire` (default `true`) marks it to vanish once its day has
-passed, `parent` (`null` or a task id) makes it a subtask, and `depends_on` (`null` or a task id)
-blocks checking it off until that task is checked off. Self-references, missing targets, and cycles
-are rejected; `done` can't become `true` while the dependency isn't checked. Expired tasks are
-pruned when the list is read.
+A task is `{id, text, done, created, do, due, expire, parent, depends_on, repeat_days,
+repeat_from_completion, auto_reschedule}`; `do`/`due` are `YYYY-MM-DD` strings or `null`, `expire`
+(default `true`) makes it vanish once its day has passed, `parent` (`null` or a task id) makes it a
+subtask, `depends_on` (`null` or a task id) blocks checking it off until that task is checked off,
+`repeat_days` (`null` or positive integer) makes it a repeating habit scheduled on `due` else `do`,
+`repeat_from_completion` / `auto_reschedule` (both default `false`) tune rescheduling. 
+Self-references, missing targets, and cycles are rejected; `done` can't become `true` while the
+dependency isn't checked. Expired tasks are pruned when the list is read; expired habits are only
+auto-rescheduled when `auto_reschedule` is on, and are not checked off automatically.
 
 ## Regenerating the theme
 
