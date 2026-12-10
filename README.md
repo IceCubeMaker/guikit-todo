@@ -21,12 +21,18 @@ Python server that persists items to a JSON file.
 - **Habits / repeating tasks:** set *Repeat every* N days (interval of your choice); checking one
   off reschedules it to the next occurrence instead of finishing it; you can check it off in
   advance and it jumps another interval; habits never expire. 
-  - *Schedule next interval from completion* (off by default): when checking off, advance from the
-    currently scheduled day or today, whichever is later, instead of strictly advancing from the
-    original scheduled day.
+  - **Habit strength `0..100`:** shown on repeating tasks; `round(100 * checkoffs /
+    (checkoffs + expired_reschedules))`, clamped `0..100`, `0` before any history. `checkoffs`
+    counts habit checkoffs; `expired_reschedules` counts expired reschedules. Specifically,
+    expired reschedules are counted only when *Schedule next interval after completion* is
+    **off**.
+  - *Schedule next interval after completion* (off by default): when checking off, advance from
+    the currently scheduled day or today, whichever is later, instead of strictly advancing from
+    the original scheduled day.
   - *Auto-reschedule if expired* (off by default): if an unchecked habit's scheduled day passed,
     it is automatically rolled forward in whole intervals to its next upcoming occurrence (not
-    left overdue; it is not checked off for you).
+    left overdue; it is not checked off for you). Applies only when *Schedule next interval after
+    completion* is **off**.
 
 ## Run
 
@@ -54,7 +60,7 @@ deploy/              systemd unit used to host it on franz2
 |---|---|---|---|
 | `GET` | `/api/todos` | — | list all to-dos |
 | `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "repeat_from_completion": false, "auto_reschedule": false}` | create one (`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`repeat_from_completion`/`auto_reschedule` optional; `expire` defaults to `true`, repeat options default `false`, `repeat_days` blank = one-off) |
-| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link) |
+| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"repeat_days": N or null, "repeat_from_completion": true, "auto_reschedule": true}` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link; habit checkoff reschedules) |
 | `DELETE` | `/api/todos/<id>` | — | delete one (subtasks promoted; dependency links cleared) |
 
 A task is `{id, text, done, created, do, due, expire, parent, depends_on, repeat_days,
@@ -62,10 +68,12 @@ repeat_from_completion, auto_reschedule}`; `do`/`due` are `YYYY-MM-DD` strings o
 (default `true`) makes it vanish once its day has passed, `parent` (`null` or a task id) makes it a
 subtask, `depends_on` (`null` or a task id) blocks checking it off until that task is checked off,
 `repeat_days` (`null` or positive integer) makes it a repeating habit scheduled on `due` else `do`,
-`repeat_from_completion` / `auto_reschedule` (both default `false`) tune rescheduling. 
+`repeat_from_completion` / `auto_reschedule` (both default `false`) tune rescheduling,
+`habit_checkoffs` / `habit_expired_reschedules` count history, `habit_strength` (0-100) is derived. 
 Self-references, missing targets, and cycles are rejected; `done` can't become `true` while the
 dependency isn't checked. Expired tasks are pruned when the list is read; expired habits are only
-auto-rescheduled when `auto_reschedule` is on, and are not checked off automatically.
+auto-rescheduled when `auto_reschedule` is on **and** `repeat_from_completion` is off, and are not
+checked off automatically.
 
 ## Regenerating the theme
 

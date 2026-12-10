@@ -351,6 +351,61 @@ class ApiTest(unittest.TestCase):
         kt = [x for x in items if x["text"] == "keep overdue"][0]
         self.assertEqual(kt["do"], start)
 
+    def test_habit_strength_checkoffs_vs_expired_reschedules(self):
+        today = datetime.date.today()
+        _, habit = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "daily",
+                "do": today.isoformat(),
+                "repeat_days": 1,
+                "auto_reschedule": True,
+            },
+        )
+        self.assertEqual(habit["habit_strength"], 0)
+        _, checked = self.call("PATCH", "/api/todos/" + habit["id"], {"done": True})
+        self.assertEqual(checked["habit_checkoffs"], 1)
+        self.assertEqual(checked["habit_expired_reschedules"], 0)
+        self.assertEqual(checked["habit_strength"], 100)
+
+        # make scheduled day overdue; auto-reschedule counts expired reschedules
+        store = server.Handler.store
+        with store.lock:
+            scheduled = (today - datetime.timedelta(days=3)).isoformat()
+            item = next(t for t in store.items if t["id"] == habit["id"])
+            item["do"] = scheduled
+            store._save()
+        _, items = self.call("GET", "/api/todos")
+        h = next(t for t in items if t["id"] == habit["id"])
+        self.assertGreater(h["habit_expired_reschedules"], 0)
+        self.assertEqual(
+            h["habit_strength"],
+            round(
+                100
+                * h["habit_checkoffs"]
+                / (h["habit_checkoffs"] + h["habit_expired_reschedules"])
+            ),
+        )
+
+    def test_habit_strength_not_counted_when_repeat_from_completion(self):
+        today = datetime.date.today()
+        _, habit = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "daily from completion",
+                "do": (today - datetime.timedelta(days=3)).isoformat(),
+                "repeat_days": 1,
+                "auto_reschedule": True,
+                "repeat_from_completion": True,
+            },
+        )
+        _, items = self.call("GET", "/api/todos")
+        h = next(t for t in items if t["id"] == habit["id"])
+        self.assertEqual(h["habit_expired_reschedules"], 0)
+        self.assertEqual(h["habit_strength"], 0)
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

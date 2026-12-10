@@ -77,6 +77,8 @@ def _reschedule_expired_habit(todo, today=None):
     """Roll an overdue recurring task forward to its next in-schedule occurrence."""
     if not todo.get("repeat_days") or not todo.get("auto_reschedule"):
         return False
+    if todo.get("repeat_from_completion"):
+        return False
     if todo.get("done"):
         return False
     today_iso = today or datetime.date.today().isoformat()
@@ -97,6 +99,10 @@ def _reschedule_expired_habit(todo, today=None):
         return False
     steps = max(1, (delta_days + interval - 1) // interval)
     todo[key] = _add_days(scheduled_iso, steps * interval)
+    todo["habit_expired_reschedules"] = int(
+        todo.get("habit_expired_reschedules") or 0
+    ) + steps
+    todo["habit_strength"] = habit_strength(todo)
     return True
 
 
@@ -115,6 +121,18 @@ def _reschedule_habit(todo, interval):
         anchor = max(anchor, today)
     todo[key] = _add_days(anchor, interval)
     todo["done"] = False
+    todo["habit_checkoffs"] = int(todo.get("habit_checkoffs") or 0) + 1
+    todo["habit_strength"] = habit_strength(todo)
+
+
+def habit_strength(todo):
+    """0-100 ratio: checkoffs vs expired reschedules (plus checkoffs); 0 if no history."""
+    checked = int(todo.get("habit_checkoffs") or 0)
+    missed = int(todo.get("habit_expired_reschedules") or 0)
+    total = checked + missed
+    if total <= 0:
+        return 0
+    return max(0, min(100, round(100 * checked / total)))
 
 
 def _descendants(items, tid, key):
@@ -217,6 +235,17 @@ class Store:
                 t["auto_reschedule"] = False
             else:
                 t["auto_reschedule"] = bool(t.get("auto_reschedule"))
+            try:
+                t["habit_checkoffs"] = max(0, int(t.get("habit_checkoffs") or 0))
+            except (TypeError, ValueError):
+                t["habit_checkoffs"] = 0
+            try:
+                t["habit_expired_reschedules"] = max(
+                    0, int(t.get("habit_expired_reschedules") or 0)
+                )
+            except (TypeError, ValueError):
+                t["habit_expired_reschedules"] = 0
+            t["habit_strength"] = habit_strength(t)
         return items
 
     def _save(self):
@@ -299,6 +328,9 @@ class Store:
                 "repeat_days": clean_repeat_days(repeat_days),
                 "repeat_from_completion": bool(repeat_from_completion),
                 "auto_reschedule": bool(auto_reschedule),
+                "habit_checkoffs": 0,
+                "habit_expired_reschedules": 0,
+                "habit_strength": 0,
             }
             self.items.append(todo)
             self._save()

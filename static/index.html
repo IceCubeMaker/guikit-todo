@@ -364,11 +364,13 @@
           >
           <label class="gk-check expire"
             ><input type="checkbox" id="task-repeat-from-completion" /><i></i
-            ><span>Schedule next interval from completion</span></label
+            ><span>Schedule next interval after completion</span></label
           >
           <label class="gk-check expire"
             ><input type="checkbox" id="task-auto-reschedule" /><i></i
-            ><span>Auto-reschedule if expired</span></label
+            ><span
+              >Auto-reschedule if expired (unless scheduling from completion)</span
+            ></label
           >
           <div class="sheet-actions">
             <button
@@ -514,8 +516,18 @@
           return !!dep && !dep.done;
         }
 
+        function habitStrength(t) {
+          if (typeof t.habit_strength === "number") return t.habit_strength;
+          var checked = Number(t.habit_checkoffs) || 0;
+          var missed = Number(t.habit_expired_reschedules) || 0;
+          var total = checked + missed;
+          if (!total) return 0;
+          return Math.max(0, Math.min(100, Math.round((100 * checked) / total)));
+        }
+
         function needsAutoReschedule(t) {
           if (!t.repeat_days || !t.auto_reschedule || t.done) return false;
+          if (t.repeat_from_completion) return false;
           var d = parseDate(taskDate(t));
           return d ? d < today() : false;
         }
@@ -565,10 +577,8 @@
             gk.esc(t.text) +
             "</b>" +
             (t.repeat_days
-              ? ' <span class="habit-tag">every ' +
-                Number(t.repeat_days) +
-                " day" +
-                (Number(t.repeat_days) === 1 ? "" : "s") +
+              ? ' <span class="habit-tag" title="Checked off vs rescheduled after expiration">habit strength ' +
+                habitStrength(t) +
                 "</span>"
               : "") +
             "</div>" +
