@@ -80,6 +80,20 @@
         margin-right: 4px;
       }
       @media (max-width: 600px) {
+        .sym-text {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          margin: -1px;
+          padding: 0;
+          overflow: hidden;
+          clip: rect(0 0 0 0);
+          white-space: nowrap;
+          border: 0;
+        }
+        .sym-helper {
+          display: none;
+        }
         #list .gk-li .reschedule {
           min-width: 0;
           padding-inline: 7px;
@@ -179,6 +193,11 @@
       #event-fields[hidden],
       #habit-fields[hidden] {
         display: none;
+      }
+      .field-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
       }
       .kind-seg {
         align-self: flex-start;
@@ -396,7 +415,7 @@
           class="gk-field"
           id="task-search"
           type="search"
-          placeholder="Search tasks, events, habits…"
+          placeholder="⌕ Search…"
           aria-label="Search"
           autocomplete="off"
         />
@@ -419,8 +438,9 @@
           class="gk-btn ghost xs"
           id="clear-done"
           title="Remove completed items"
+          aria-label="Clear done"
         >
-          Clear done
+          <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sym-text">Clear done</span>
         </button>
       </div>
 
@@ -453,74 +473,58 @@
             placeholder="Add a task"
             aria-label="Task"
           />
-          <button class="gk-btn primary" id="submit-btn" type="submit">
-            Add
+          <button class="gk-btn primary" id="submit-btn" type="submit" aria-label="Add">
+            <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sym-text">Add</span>
           </button>
         </div>
         <div class="details" id="details">
           <div class="gk-seg kind-seg" role="group" aria-label="Type">
-            <button type="button" id="kind-task" class="on" aria-pressed="true">
-              Task
-            </button>
-            <button type="button" id="kind-event" aria-pressed="false">
-              Event
-            </button>
-            <button type="button" id="kind-habit" aria-pressed="false">
-              Habit
-            </button>
+            <button type="button" id="kind-task" class="on" aria-pressed="true" aria-label="Task" title="Task"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="sym-text">Task</span></button>
+            <button type="button" id="kind-event" aria-pressed="false" aria-label="Event" title="Event"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">Event</span></button>
+            <button type="button" id="kind-habit" aria-pressed="false" aria-label="Habit" title="Habit"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 4 14h7l-1 7 9-11h-7z"/></svg><span class="sym-text">Habit</span></button>
           </div>
           <div id="task-fields">
             <div class="editgrid">
               <label class="dfield"
-                ><span>Start</span
-                ><input class="gk-field" id="task-start" type="date"
+                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg><span class="sym-text">Start</span></span><input class="gk-field" id="task-start" type="date"
               /></label>
               <label class="dfield"
-                ><span>Do</span
-                ><input class="gk-field" id="task-do" type="date"
+                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sym-text">Do</span></span><input class="gk-field" id="task-do" type="date"
               /></label>
               <label class="dfield"
-                ><span>Due</span
-                ><input class="gk-field" id="task-due" type="date"
+                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="sym-text">Due</span></span><input class="gk-field" id="task-due" type="date"
               /></label>
             </div>
             <label class="dfield"
-              ><span>Subtask of</span
-              ><span class="task-picker" id="task-parent"></span
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 8.2 10.8 15.8M16.5 8.2 13.2 15.8M8.5 6h7"/></svg><span class="sym-text">Subtask of</span></span><span class="task-picker" id="task-parent"></span
             ></label>
             <label class="dfield"
-              ><span>Depends on</span
-              ><span class="task-picker" id="task-dependency"></span
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span class="sym-text">Depends on</span></span><span class="task-picker" id="task-dependency"></span
             ></label>
             <label class="gk-check expire"
               ><input type="checkbox" id="task-expire" /><i></i
-              ><span>Disappear when overdue</span></label
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="sym-text">Disappear when overdue</span></span></label
             >
           </div>
           <div id="event-fields" hidden>
             <div class="editgrid">
               <label class="dfield"
-                ><span>Date</span
-                ><input class="gk-field" id="task-event-date" type="date"
+                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">Date</span></span><input class="gk-field" id="task-event-date" type="date"
               /></label>
               <label class="dfield"
-                ><span>End date</span
-                ><input class="gk-field" id="task-event-end-date" type="date"
+                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">End date</span></span><input class="gk-field" id="task-event-end-date" type="date"
               /></label>
             </div>
             <div class="editgrid">
               <label class="dfield"
-                ><span>Start time</span
-                ><input class="gk-field" id="task-event-start-time" type="time"
+                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="sym-text">Start time</span></span><input class="gk-field" id="task-event-start-time" type="time"
               /></label>
               <label class="dfield"
-                ><span>End time</span
-                ><input class="gk-field" id="task-event-end-time" type="time"
+                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="sym-text">End time</span></span><input class="gk-field" id="task-event-end-time" type="time"
               /></label>
             </div>
             <label class="dfield"
-              ><span>Location</span
-              ><input
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="sym-text">Location</span></span><input
                 class="gk-field"
                 id="task-location"
                 type="text"
@@ -528,24 +532,21 @@
               />
             </label>
             <label class="dfield"
-              ><span>Notes</span
-              ><textarea
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 12h8M8 16h5"/></svg><span class="sym-text">Notes</span></span><textarea
                 class="gk-field"
                 id="task-notes"
                 rows="3"
                 placeholder="Anything to remember"
               ></textarea>
             </label>
-            <small>Events are not checked off and never expire.</small>
+            <small class="sym-helper">Events are not checked off and never expire.</small>
           </div>
           <div id="habit-fields" hidden>
             <label class="dfield"
-              ><span>Next occurrence</span
-              ><input class="gk-field" id="task-habit-date" type="date"
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">Next occurrence</span></span><input class="gk-field" id="task-habit-date" type="date"
             /></label>
             <label class="dfield"
-              ><span>Repeat every</span
-              ><input
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="sym-text">Repeat every</span></span><input
                 class="gk-field"
                 id="task-repeat"
                 type="number"
@@ -556,20 +557,17 @@
             >
             <label class="gk-check expire"
               ><input type="checkbox" id="task-allow-in-advance" /><i></i
-              ><span>Can check off in advance</span></label
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg><span class="sym-text">Can check off in advance</span></span></label
             >
             <label class="gk-check expire"
               ><input type="checkbox" id="task-repeat-from-completion" /><i></i
-              ><span>Schedule next interval after completion</span></label
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">Schedule next interval after completion</span></span></label
             >
             <label class="gk-check expire"
               ><input type="checkbox" id="task-auto-reschedule" /><i></i
-              ><span
-                >Auto-reschedule if expired (unless scheduling from
-                completion)</span
-              ></label
+              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="sym-text">Auto-reschedule if expired</span></span></label
             >
-            <small>Checking off a habit schedules its next occurrence instead of finishing it.</small>
+            <small class="sym-helper">Checking off a habit schedules its next occurrence instead of finishing it.</small>
           </div>
           <div class="sheet-actions">
             <button
@@ -578,7 +576,7 @@
               id="cancel-btn"
               hidden
             >
-              Cancel
+              <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="sym-text">Cancel</span>
             </button>
             <button
               type="button"
@@ -586,7 +584,7 @@
               id="delete-btn"
               hidden
             >
-              Delete
+              <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="sym-text">Delete</span>
             </button>
           </div>
         </div>
@@ -644,6 +642,14 @@
                 });
           });
         }
+
+        function icon(name, fallback) {
+          return window.gk && gk.icon
+            ? gk.icon(name)
+            : '<span aria-hidden="true">' + fallback + "</span>";
+        }
+        var PIN_SVG =
+          '<svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
 
         // ── dates & grouping ──────────────────────────────────────────────
         var DAY = 86400000;
@@ -842,14 +848,13 @@
           if (isEvent(t) || t.do || t.due || !t.unscheduled_since) return "";
           var remaining =
             Number(t.unscheduled_since) + UNSCHEDULED_TTL - Date.now() / 1000;
-          if (remaining <= 0) return "deleted today";
+          if (remaining <= 0) return "0d";
           var days = Math.ceil(remaining / 86400);
-          if (days >= 1) return "deleted in " + days + (days === 1 ? " day" : " days");
+          if (days >= 1) return days + "d";
           var hours = Math.ceil(remaining / 3600);
-          if (hours >= 1)
-            return "deleted in " + hours + (hours === 1 ? " hour" : " hours");
+          if (hours >= 1) return hours + "h";
           var mins = Math.max(1, Math.ceil(remaining / 60));
-          return "deleted in " + mins + (mins === 1 ? " minute" : " minutes");
+          return mins + "m";
         }
 
         function unscheduledLabels() {
@@ -927,7 +932,7 @@
               ? '<span class="event-tag">' + gk.esc(range) + "</span>"
               : "") +
             (t.location
-              ? '<span class="event-tag">' + gk.esc(t.location) + "</span>"
+              ? '<span class="event-tag">' + PIN_SVG + gk.esc(t.location) + "</span>"
               : "") +
             "</div>" +
             '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>'
@@ -937,7 +942,10 @@
         function deleteChipHTML(t) {
           var label = deletionCountdown(t);
           return label
-            ? '<span class="delete-tag" title="Unscheduled tasks are deleted after 7 days">' +
+            ? '<span class="delete-tag" title="Deleted in ' +
+                gk.esc(label) +
+                ' (unscheduled tasks are deleted after 7 days)">' +
+                icon("clock", "\u25f7") +
                 gk.esc(label) +
                 "</span>"
             : "";
@@ -956,7 +964,8 @@
             (blocked ? " disabled" : "") +
             '><i></i></label><div class="gk-li-main edit" role="button" tabindex="0" title="Edit habit"><b>' +
             gk.esc(t.text) +
-            '</b><span class="habit-tag" title="Checked off vs rescheduled after expiration">habit strength ' +
+            '</b><span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
+            icon("chart", "\u25a5") +
             habitStrength(t) +
             "</span>" +
             deleteChipHTML(t) +
@@ -1004,7 +1013,8 @@
             gk.esc(t.text) +
             "</b>" +
             (t.repeat_days
-              ? ' <span class="habit-tag" title="Checked off vs rescheduled after expiration">habit strength ' +
+              ? ' <span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
+                icon("chart", "\u25a5") +
                 habitStrength(t) +
                 "</span>"
               : "") +
@@ -1175,7 +1185,7 @@
               render();
             })
             .catch(function () {
-              gk.toast("Could not load to-dos");
+              gk.toast("\u26a0 Could not load to-dos");
             });
         }
 
@@ -1260,10 +1270,10 @@
           habitFieldsEl.hidden = composerKind !== "habit";
           textEl.placeholder =
             composerKind === "event"
-              ? "Add an event"
+              ? "+ Event"
               : composerKind === "habit"
-                ? "Add a habit"
-                : "Add a task";
+                ? "+ Habit"
+                : "+ Task";
         }
 
         kindTaskBtn.addEventListener("click", function () {
@@ -1462,6 +1472,21 @@
           label: "Depends on",
         });
 
+        function setSubmitLabel(t) {
+          submitBtn.innerHTML = t
+            ? icon("check", "\u2713") + '<span class="sym-text">Save</span>'
+            : icon("add", "+") + '<span class="sym-text">Add</span>';
+          submitBtn.setAttribute("aria-label", t ? "Save" : "Add");
+        }
+
+        // guikit.js is deferred: refresh once gk.icon is available
+        document.addEventListener("DOMContentLoaded", function () {
+          var current = editingId
+            ? todos.find(function (x) { return x.id === editingId; }) || null
+            : null;
+          setSubmitLabel(current);
+        });
+
         function fillForm(t) {
           textEl.value = t ? t.text : "";
           setComposerKind(
@@ -1485,7 +1510,7 @@
             : false;
           autoRescheduleEl.checked = t ? t.auto_reschedule === true : false;
           allowInAdvanceEl.checked = t ? t.allow_in_advance === true : false;
-          submitBtn.textContent = t ? "Save" : "Add";
+          setSubmitLabel(t);
           deleteBtn.hidden = !t;
 
           var selfId = t ? t.id : null;
@@ -1591,7 +1616,7 @@
                 if (old) Object.assign(old, t);
                 render();
                 closeSheet();
-                gk.toast("Saved");
+                gk.toast("\u2713 Saved");
               })
               .catch(function (err) {
                 gk.toast((err && err.error) || "Could not save");
@@ -1602,7 +1627,7 @@
                 todos.push(t);
                 render();
                 closeSheet();
-                gk.toast("Added");
+                gk.toast("+ Added");
               })
               .catch(function (err) {
                 gk.toast((err && err.error) || "Could not add");
@@ -1632,7 +1657,7 @@
               });
               render();
               closeSheet();
-              gk.toast("Deleted");
+              gk.toast("\u2715 Deleted");
             })
             .catch(function () {
               gk.toast("Could not delete");
@@ -1787,7 +1812,7 @@
             render();
             api("DELETE", "/api/todos/" + id)
               .then(function () {
-                gk.toast("Deleted");
+                gk.toast("\u2715 Deleted");
               })
               .catch(function () {
                 gk.toast("Could not delete");
