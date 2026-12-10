@@ -10,6 +10,10 @@
       body {
         margin: 0;
         padding: 24px;
+        min-height: 100dvh;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
         background: var(--gk-bg);
         color: var(--gk-fg);
         font:
@@ -17,6 +21,8 @@
           sans-serif;
       }
       .wrap {
+        flex: 1;
+        width: 100%;
         max-width: 680px;
         margin: 0 auto;
         display: flex;
@@ -50,23 +56,35 @@
       .datefields {
         display: flex;
         gap: 10px;
-        flex-wrap: wrap;
       }
       .dfield {
         display: flex;
-        align-items: center;
-        gap: 6px;
+        flex-direction: column;
+        gap: 3px;
+        flex: 1 1 0;
+        min-width: 0;
+        max-width: 220px;
         color: var(--gk-sub);
-        font-size: calc(13px * var(--gk-font-k, 1));
+        font-size: calc(12.5px * var(--gk-font-k, 1));
       }
       .dfield input {
-        width: 148px;
+        width: 100%;
+        min-width: 0;
+      }
+      .dfield input.gk-field[type="date"] {
+        padding-inline: 10px;
       }
       #list {
+        flex: 1;
         display: flex;
         flex-direction: column;
         gap: 18px;
       }
+      #list > .gk-empty {
+        flex: 1;
+        justify-content: center;
+      }
+
       .group .gk-group-title {
         display: flex;
         justify-content: space-between;
@@ -81,6 +99,18 @@
         gap: 12px;
         flex-wrap: wrap;
         align-items: center;
+        margin: 0;
+        padding: 2px 0 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-size: calc(13px * var(--gk-font-k, 1));
+        text-align: left;
+        color: var(--gk-sub);
+        cursor: pointer;
+      }
+      .meta:hover {
+        color: var(--gk-fg);
       }
       .meta .do {
         color: var(--gk-accent2);
@@ -96,10 +126,21 @@
       }
       .editrow {
         display: flex;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-        padding: 2px 14px 12px;
+        flex-direction: column;
+        gap: 8px;
+        padding: 2px 14px 14px;
+      }
+      .editgrid {
+        display: flex;
+        gap: 8px;
+      }
+      .editgrid .dfield {
+        flex: 1 1 0;
+        max-width: 240px;
+      }
+      .editbtns {
+        display: flex;
+        gap: 8px;
       }
       .editrow[hidden] {
         display: none;
@@ -121,6 +162,20 @@
         flex-wrap: wrap;
         gap: 4px 12px;
         color: var(--gk-sub);
+      }
+      #clear-done[hidden] {
+        display: none;
+      }
+      @media (max-width: 560px) {
+        body {
+          padding: 16px;
+        }
+        .wrap {
+          gap: 12px;
+        }
+        .datefields {
+          gap: 8px;
+        }
       }
       @media (max-width: 520px) {
         .foot .keyhint {
@@ -175,19 +230,7 @@
         </div>
       </form>
 
-      <div class="gk-filters" id="filters">
-        <button class="gk-chip" data-filter="all" aria-pressed="true">
-          All <b id="c-all">0</b>
-        </button>
-        <button class="gk-chip" data-filter="active">
-          Active <b id="c-active">0</b>
-        </button>
-        <button class="gk-chip" data-filter="done">
-          Done <b id="c-done">0</b>
-        </button>
-      </div>
-
-      <div id="list" aria-live="polite"></div>
+      <div id="list" aria-live="polite" data-gk-static></div>
 
       <div class="foot">
         <span class="gk-caption"
@@ -201,8 +244,7 @@
 
     <script>
       (function () {
-        var filter = "all",
-          todos = [];
+        var todos = [];
         var $ = function (id) {
           return document.getElementById(id);
         };
@@ -309,7 +351,8 @@
                 shortDate(t.due) +
                 "</span>",
             );
-          if (!t.do && !t.due) meta.push('<span class="muted">No date</span>');
+          if (!t.do && !t.due)
+            meta.push('<span class="muted">＋ Add do / due dates</span>');
           return (
             '<div class="gk-li' +
             (t.done ? " done" : "") +
@@ -321,22 +364,22 @@
             "><i></i></label>" +
             '<div class="gk-li-main"><b>' +
             gk.esc(t.text) +
-            '</b><small class="meta">' +
+            '</b><button type="button" class="meta edit" aria-label="Edit dates">' +
             meta.join("") +
-            "</small></div>" +
-            '<button class="gk-btn ghost xs edit" aria-label="Edit dates" title="Edit dates">✎</button>' +
+            "</button></div>" +
             '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>' +
             '<div class="editrow" data-id="' +
             t.id +
-            '" hidden>' +
+            '" hidden><div class="editgrid">' +
             '<label class="dfield"><span>Do</span><input class="gk-field" type="date" data-k="do" value="' +
             (t.do || "") +
             '"></label>' +
             '<label class="dfield"><span>Due</span><input class="gk-field" type="date" data-k="due" value="' +
             (t.due || "") +
-            '"></label>' +
+            '"></label></div><div class="editbtns">' +
             '<button class="gk-btn tonal xs save">Save</button>' +
-            '<button class="gk-btn ghost xs clear-dates">Clear</button></div>'
+            '<button class="gk-btn ghost xs clear-dates">Clear dates</button>' +
+            "</div></div>"
           );
         }
 
@@ -345,33 +388,22 @@
             return !t.done;
           }).length;
           var done = todos.length - active;
-          $("c-all").textContent = todos.length;
-          $("c-active").textContent = active;
-          $("c-done").textContent = done;
           $("summary").textContent = todos.length
             ? active
               ? active + " left"
               : "All done"
             : "Nothing yet";
+          $("clear-done").hidden = done === 0;
 
-          var shown = todos.filter(function (t) {
-            return filter === "all" || (filter === "done") === t.done;
-          });
-
-          if (!shown.length) {
+          if (!todos.length) {
             listEl.innerHTML =
-              '<div class="gk-empty"><span>◌</span><b>' +
-              (todos.length ? "Nothing here" : "No to-dos yet") +
-              "</b><small>" +
-              (todos.length
-                ? "Try another filter."
-                : "Add your first item above.") +
-              "</small></div>";
+              '<div class="gk-empty"><span>◌</span><b>No to-dos yet</b>' +
+              "<small>Add your first item above.</small></div>";
             return;
           }
           var groups = {},
             order = [];
-          shown.forEach(function (t) {
+          todos.forEach(function (t) {
             var b = bucket(t);
             if (!groups[b.key]) {
               groups[b.key] = { label: b.label, order: b.order, items: [] };
@@ -533,16 +565,6 @@
               gk.toast("Could not delete");
               load();
             });
-        });
-
-        $("filters").addEventListener("click", function (e) {
-          var b = e.target.closest("[data-filter]");
-          if (!b) return;
-          filter = b.dataset.filter;
-          [].forEach.call(this.querySelectorAll("[data-filter]"), function (x) {
-            x.setAttribute("aria-pressed", x === b ? "true" : "false");
-          });
-          render();
         });
 
         $("clear-done").addEventListener("click", function () {
