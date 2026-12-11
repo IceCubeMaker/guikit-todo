@@ -96,6 +96,12 @@
         font-style: italic;
         line-height: 1.35;
       }
+      .done-when-note {
+        flex-basis: 100%;
+        color: var(--gk-sub);
+        font-size: calc(12.5px * var(--gk-font-k, 1));
+        line-height: 1.35;
+      }
       .bullet {
         flex: 0 0 auto;
         width: 36px;
@@ -783,6 +789,8 @@
           <div id="plan-field">
             <label class="dfield"
               ><span class="field-label"><wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Plan</span></span><wa-input class="field" id="task-plan" type="text" placeholder="After coffee, I will…"></wa-input></label>
+            <label class="dfield"
+              ><span class="field-label"><wa-icon name="flag"></wa-icon><span class="sym-text">Done when</span></span><wa-input class="field" id="task-done-when" type="text" placeholder="Rough draft saved, not polished"></wa-input></label>
           </div>
           <div id="event-fields" hidden>
             <div class="editgrid">
@@ -835,6 +843,9 @@
             <wa-button id="cancel-btn" type="button" size="s" appearance="plain" variant="neutral" aria-label="Cancel" title="Cancel" hidden>
               <wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Cancel</span>
             </wa-button>
+            <wa-button id="good-enough-btn" type="button" size="s" appearance="outlined" variant="neutral" aria-label="Good enough" title="Finish as good enough" hidden>
+              <wa-icon name="circle-half-stroke"></wa-icon><span class="sym-text">Good enough</span>
+            </wa-button>
           </div>
         </div>
       </form>
@@ -869,6 +880,8 @@
           habitFieldsEl = $("habit-fields"),
           planFieldEl = $("plan-field"),
           planEl = $("task-plan"),
+          doneWhenEl = $("task-done-when"),
+          goodEnoughBtn = $("good-enough-btn"),
           habitDateEl = $("task-habit-date"),
           eventDateEl = $("task-event-date"),
           eventEndDateEl = $("task-event-end-date"),
@@ -912,6 +925,8 @@
           search: "magnifying-glass",
           doc: "file-lines",
           folder: "folder-open",
+          flag: "flag",
+          half: "circle-half-stroke",
         };
 
         function icon(name, fallback) {
@@ -1398,6 +1413,11 @@
               habitStrength(t) +
               "</span>";
           chips += deleteChipHTML(t);
+          if (t.done_when)
+            chips +=
+              '<span class="done-when-note">Done when: ' +
+              esc(t.done_when) +
+              "</span>";
           var title = isHabit(t) ? "Check off for today" : "Toggle done";
           return (
             '<div class="row next-step' +
@@ -1417,12 +1437,12 @@
             "</b>" +
             chips +
             "</div>" +
+            '<wa-button class="good-enough-next" type="button" appearance="plain" variant="neutral" size="s" aria-label="Good enough" title="Good enough">' +
+            icon("half", "\u25d0") +
+            "</wa-button>" +
             '<wa-button class="skip-next" type="button" appearance="plain" variant="neutral" size="s" aria-label="Skip for now" title="Skip for now">' +
             icon("forward", "\u203a") +
             "</wa-button>" +
-            (scheduledToday(t) && !isHabit(t)
-              ? '<wa-button class="reschedule" type="button" appearance="plain" variant="neutral" size="s" aria-label="Reschedule to next day" title="Reschedule to next day">'+icon("forward", "\u203a")+'<span class="reschedule-label">Reschedule</span></wa-button>'
-              : "") +
             "</div>"
           );
         }
@@ -1497,7 +1517,11 @@
             '"' +
             (blocked ? " disabled" : "") +
             ">" +
-            (t.done ? "\u00d7" : "\u2022") +
+            (t.done
+              ? t.finish_quality === "good_enough"
+                ? "\u25d0"
+                : "\u00d7"
+              : "\u2022") +
             "</button>" +
             '<div class="row-main edit" role="button" tabindex="0" title="Edit task">' +
             planNoteHTML(t) +
@@ -2130,6 +2154,8 @@
             t && t.depends_on ? t.depends_on : "",
           );
           planEl.value = (t && t.plan) || "";
+          doneWhenEl.value = (t && t.done_when) || "";
+          goodEnoughBtn.hidden = !t || isEvent(t);
           var afterBlocked = selfId ? reachable(selfId, "after_id") : {};
           afterPicker.setContext(
             todos.filter(function (x) {
@@ -2193,6 +2219,7 @@
                   auto_reschedule: autoRescheduleEl.checked,
                   allow_in_advance: allowInAdvanceEl.checked,
                   plan: planEl.value.trim(),
+                  done_when: doneWhenEl.value.trim(),
                 }
               : composerKind === "event"
               ? {
@@ -2216,6 +2243,7 @@
                   depends_on: dependencyPicker.value || null,
                   plan: planEl.value.trim(),
                   after_id: afterPicker.value || null,
+                  done_when: doneWhenEl.value.trim(),
                 };
           if (editingId) {
             var id = editingId;
@@ -2247,6 +2275,14 @@
         });
 
         $("cancel-btn").addEventListener("click", closeSheet);
+        goodEnoughBtn.addEventListener("click", function () {
+          if (!editingId) return;
+          var t = todos.find(function (x) {
+            return x.id === editingId;
+          });
+          if (t) setTaskDone(t, true, "good_enough");
+          closeSheet();
+        });
         $("sheet-close").addEventListener("click", closeSheet);
         $("scrim").addEventListener("click", closeSheet);
 
@@ -2368,7 +2404,7 @@
         });
 
         // ── list interactions ─────────────────────────────────────────────
-        function setTaskDone(t, done) {
+        function setTaskDone(t, done, quality) {
           if (!t) return;
           if (
             done &&
@@ -2391,7 +2427,9 @@
           }
           t.done = done;
           render();
-          api("PATCH", "/api/todos/" + t.id, { done: done })
+          var patchBody = { done: done };
+          if (done && quality) patchBody.finish_quality = quality;
+          api("PATCH", "/api/todos/" + t.id, patchBody)
             .then(function (updated) {
               if (updated) Object.assign(t, updated);
               render();
@@ -2608,6 +2646,15 @@
               );
             } catch (err) {}
             render();
+            return;
+          }
+          var goodEnoughBtnEl = e.target.closest(".good-enough-next");
+          if (goodEnoughBtnEl) {
+            var gid = goodEnoughBtnEl.closest(".row").dataset.id;
+            var gtask = todos.find(function (x) {
+              return x.id === gid;
+            });
+            setTaskDone(gtask, true, "good_enough");
             return;
           }
           var dotBtn = e.target.closest(".dot-check");

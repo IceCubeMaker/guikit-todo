@@ -404,6 +404,7 @@ class Store:
             if t.get("kind") == "event":
                 t["plan"] = ""
                 t["after_id"] = None
+                t["done_when"] = ""
             t["location"] = clean_text_field(t.get("location"), 200)
             t["notes"] = clean_text_field(t.get("notes"), 2000)
             if t.get("kind") == "event":
@@ -441,6 +442,11 @@ class Store:
                     t["done_at"] = float(t["done_at"])
                 except (TypeError, ValueError):
                     t["done_at"] = time.time()
+            t["done_when"] = clean_text_field(t.get("done_when"), 280)
+            if not t.get("done"):
+                t["finish_quality"] = None
+            elif t.get("finish_quality") not in ("full", "good_enough"):
+                t["finish_quality"] = "full"
             try:
                 t["updated_at"] = float(
                     t.get("updated_at") or t.get("created") or time.time()
@@ -547,6 +553,7 @@ class Store:
         notes="",
         plan="",
         after_id=None,
+        done_when="",
     ):
         text = (text or "").strip()
         if not text:
@@ -600,6 +607,8 @@ class Store:
                 }
                 todo["plan"] = clean_text_field(plan, 280)
                 todo["after_id"] = None
+                todo["done_when"] = clean_text_field(done_when, 280)
+                todo["finish_quality"] = None
                 self.items.append(todo)
                 self._save()
                 return todo
@@ -642,6 +651,8 @@ class Store:
                 }
                 todo["plan"] = ""
                 todo["after_id"] = None
+                todo["done_when"] = ""
+                todo["finish_quality"] = None
                 self.items.append(todo)
                 self._save()
                 return todo
@@ -680,6 +691,8 @@ class Store:
             }
             todo["plan"] = clean_text_field(plan, 280)
             todo["after_id"] = after_id
+            todo["done_when"] = clean_text_field(done_when, 280)
+            todo["finish_quality"] = None
             self.items.append(todo)
             self._save()
             return todo
@@ -729,10 +742,22 @@ class Store:
                     )
                     if not interval:
                         raise ValueError("habits require repeat_days")
+                    if fields.get("finish_quality") not in (None, "") and fields.get(
+                        "finish_quality"
+                    ) not in ("full", "good_enough"):
+                        raise ValueError(
+                            "finish_quality must be full or good_enough"
+                        )
                     eff_plan = clean_text_field(
                         fields["plan"]
                         if "plan" in fields
                         else (todo.get("plan") if old_kind == "habit" else ""),
+                        280,
+                    )
+                    eff_done_when = clean_text_field(
+                        fields["done_when"]
+                        if "done_when" in fields
+                        else (todo.get("done_when") if old_kind == "habit" else ""),
                         280,
                     )
                     eff_do = clean_date(
@@ -781,6 +806,8 @@ class Store:
                             "done_at": None,
                             "plan": eff_plan,
                             "after_id": None,
+                            "done_when": eff_done_when,
+                            "finish_quality": None,
                         }
                     )
                     if fields.get("done"):
@@ -844,6 +871,8 @@ class Store:
                             "done_at": None,
                             "plan": "",
                             "after_id": None,
+                            "done_when": "",
+                            "finish_quality": None,
                             "unscheduled_since": None,
                         }
                     )
@@ -896,6 +925,12 @@ class Store:
                     )
                 if "plan" in fields:
                     new["plan"] = clean_text_field(fields["plan"], 280)
+                if "done_when" in fields:
+                    new["done_when"] = clean_text_field(fields["done_when"], 280)
+                if fields.get("finish_quality") not in (None, "") and fields.get(
+                    "finish_quality"
+                ) not in ("full", "good_enough"):
+                    raise ValueError("finish_quality must be full or good_enough")
                 repeat_days = int(new.get("repeat_days") or 0)
                 habit_checkoff = checkoff_requested and repeat_days > 0
                 if new.get("done") or habit_checkoff:
@@ -927,8 +962,15 @@ class Store:
                 if new.get("done"):
                     if not todo.get("done") or not todo.get("done_at"):
                         new["done_at"] = time.time()
+                    if fields.get("finish_quality") in ("full", "good_enough"):
+                        new["finish_quality"] = fields["finish_quality"]
+                    elif checkoff_requested:
+                        new["finish_quality"] = "full"
+                    elif new.get("finish_quality") not in ("full", "good_enough"):
+                        new["finish_quality"] = "full"
                 else:
                     new["done_at"] = None
+                    new["finish_quality"] = None
                 new["updated_at"] = time.time()
                 scheduled_after = bool(new.get("do") or new.get("due"))
                 if scheduled_after:
@@ -1113,6 +1155,7 @@ class Handler(BaseHTTPRequestHandler):
                     notes=body.get("notes"),
                     plan=body.get("plan"),
                     after_id=body.get("after_id"),
+                    done_when=body.get("done_when"),
                 )
             except ValueError as exc:
                 return self._json({"error": str(exc)}, 400)

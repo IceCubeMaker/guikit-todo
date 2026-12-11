@@ -1080,6 +1080,67 @@ class ApiTest(unittest.TestCase):
             400,
         )
 
+    def test_done_when_and_good_enough_finish(self):
+        today = datetime.date.today().isoformat()
+        _, t = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "draft", "do": today, "done_when": "  Rough draft saved  "},
+        )
+        self.assertEqual(t["done_when"], "Rough draft saved")
+        self.assertIsNone(t["finish_quality"])
+
+        _, done = self.call(
+            "PATCH",
+            "/api/todos/" + t["id"],
+            {"done": True, "finish_quality": "good_enough"},
+        )
+        self.assertTrue(done["done"])
+        self.assertEqual(done["finish_quality"], "good_enough")
+
+        # uncheck clears quality; plain recheck defaults to full
+        _, undone = self.call("PATCH", "/api/todos/" + t["id"], {"done": False})
+        self.assertIsNone(undone["finish_quality"])
+        _, redone = self.call("PATCH", "/api/todos/" + t["id"], {"done": True})
+        self.assertEqual(redone["finish_quality"], "full")
+
+        # invalid quality rejected
+        self.assertEqual(
+            self.call(
+                "PATCH",
+                "/api/todos/" + t["id"],
+                {"done": True, "finish_quality": "meh"},
+            )[0],
+            400,
+        )
+
+    def test_habit_good_enough_counts_like_full(self):
+        today = datetime.date.today().isoformat()
+        _, habit = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "gym",
+                "kind": "habit",
+                "do": today,
+                "repeat_days": 2,
+                "done_when": "Showed up and moved for 10 minutes",
+            },
+        )
+        self.assertEqual(habit["done_when"], "Showed up and moved for 10 minutes")
+        _, checked = self.call(
+            "PATCH",
+            "/api/todos/" + habit["id"],
+            {"done": True, "finish_quality": "good_enough"},
+        )
+        self.assertFalse(checked["done"])
+        self.assertEqual(checked["habit_checkoffs"], 1)
+        self.assertEqual(checked["habit_strength"], 100)
+        self.assertEqual(
+            checked["do"],
+            (datetime.date.today() + datetime.timedelta(days=2)).isoformat(),
+        )
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:
