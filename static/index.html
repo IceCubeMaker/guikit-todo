@@ -4,6 +4,13 @@
     <meta charset="utf-8" />
     <title>To-do</title>
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#cf4d6d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="To-do" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link
       rel="stylesheet"
       href="https://ka-f.webawesome.com/webawesome@3.16.0/styles/themes/default.css"
@@ -2324,6 +2331,13 @@
             render();
         }, 30000);
       })();
+    </script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("/sw.js").catch(function () {});
+        });
+      }
     </script>
   </body>
 </html>

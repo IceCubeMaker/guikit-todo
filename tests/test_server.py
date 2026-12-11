@@ -974,6 +974,26 @@ class ApiTest(unittest.TestCase):
         _, items = self.call("GET", "/api/todos")
         self.assertEqual([t["text"] for t in items], ["keep"])
 
+    def test_pwa_assets_served(self):
+        with urllib.request.urlopen(self.base + "/") as r:
+            index = r.read().decode()
+        self.assertIn('rel="manifest"', index)
+        self.assertIn("/sw.js", index)
+        with urllib.request.urlopen(self.base + "/manifest.webmanifest") as r:
+            self.assertEqual(r.status, 200)
+            manifest = json.loads(r.read().decode())
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["start_url"], "/")
+        sizes = {i["sizes"] for i in manifest["icons"]}
+        self.assertIn("192x192", sizes)
+        self.assertIn("512x512", sizes)
+        with urllib.request.urlopen(self.base + "/sw.js") as r:
+            self.assertEqual(r.status, 200)
+            self.assertIn("guikit-todo-v1", r.read().decode())
+        with urllib.request.urlopen(self.base + "/icons/icon-192.png") as r:
+            self.assertEqual(r.status, 200)
+            self.assertTrue(r.headers.get_content_type() == "image/png")
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

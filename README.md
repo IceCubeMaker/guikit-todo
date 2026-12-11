@@ -16,6 +16,10 @@ Python server that persists items to a JSON file.
 - **Export / Import JSON:** header buttons download the full list as
   `guikit-todo-YYYY-MM-DD.json` and import it back (replace-all or merge by id), the transfer
   format for backups and future local/sync modes. Every item carries `updated_at`.
+- **Installable PWA:** `manifest.webmanifest` + `sw.js` (app-shell cache; API always network)
+  + generated pink bullet-check icons. Android/Chrome: install via browser menu. iPhone
+  Safari: Share -> Add to Home Screen. The shell and Web Awesome CDN assets are cached after
+  first load, so relaunching works offline (data still needs the server).
 - **Bullet-journal style (kept simple):** a plain paper list — bullet glyphs per kind
   (• task, ○ event, ◆ habit, × finished) that are themselves the checkboxes
   (tap •/◆ to check off, × to undo), ruled row lines, and warm paper colours.

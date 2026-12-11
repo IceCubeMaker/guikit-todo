@@ -23,7 +23,9 @@ TYPES = {
     ".js": "text/javascript; charset=utf-8",
     ".svg": "image/svg+xml",
     ".ico": "image/x-icon",
+    ".png": "image/png",
     ".json": "application/json",
+    ".webmanifest": "application/manifest+json",
 }
 TODO_RE = re.compile(r"^/api/todos(?:/([0-9a-f]{8,}))?$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
