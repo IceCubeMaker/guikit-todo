@@ -912,6 +912,7 @@ class ApiTest(unittest.TestCase):
         self.assertIn('id="list"', html)
         self.assertIn('id="task-search"', html)
         self.assertNotIn('id="clear-done"', html)
+        self.assertIn("Next step", html)
         self.assertIn("/guikit.css", html)
 
 

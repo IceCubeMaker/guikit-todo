@@ -238,6 +238,25 @@
         font-size: 11px;
         vertical-align: 1px;
       }
+      .next-slot .gk-group-title {
+        color: var(--gk-accent);
+      }
+      #list .gk-li.next-step {
+        border-color: var(--gk-accent);
+        background: color-mix(in srgb, var(--gk-accent) 10%, transparent);
+      }
+      #list .gk-li.next-step .gk-li-main b {
+        color: var(--gk-accent);
+      }
+      #list .gk-li .skip-next {
+        flex: 0 0 auto;
+        margin-left: 4px;
+      }
+      .next-empty {
+        padding: 10px 12px;
+        color: var(--gk-sub);
+        font-size: calc(13px * var(--gk-font-k, 1));
+      }
       .today-progress {
         margin: 0 4px 8px;
       }
@@ -899,6 +918,78 @@
           );
         }
 
+        var skippedNext = {};
+
+        function depthOf(t) {
+          var d = 0,
+            cur = t,
+            seen = {};
+          while (cur && cur.parent && !seen[cur.id]) {
+            seen[cur.id] = true;
+            var parent = parentOfVisible(cur);
+            if (!parent) break;
+            d++;
+            cur = parent;
+          }
+          return d;
+        }
+
+        function actionableNow(t) {
+          if (isEvent(t) || t.done) return false;
+          if (startBlocked(t) || blockedByDependency(t)) return false;
+          if (isHabit(t)) return !inAdvanceBlocked(t);
+          var d = dayDelta(itemDate(t));
+          return d === null || d <= 0;
+        }
+
+        function nextRank(t) {
+          var d = dayDelta(itemDate(t));
+          if (isHabit(t)) return d === null ? 5 : 4;
+          if (t.due) return d !== null && d < 0 ? 0 : 1;
+          if (itemDate(t)) return d !== null && d < 0 ? 2 : 3;
+          return 5;
+        }
+
+        function nextCandidate() {
+          var pool = visibleTodos.filter(function (t) {
+            return actionableNow(t) && !skippedNext[t.id];
+          });
+          pool.sort(function (a, b) {
+            var rank = nextRank(a) - nextRank(b);
+            if (rank) return rank;
+            var da = parseDate(itemDate(a)),
+              db = parseDate(itemDate(b));
+            var ta = da ? da.getTime() : Infinity,
+              tb = db ? db.getTime() : Infinity;
+            if (ta !== tb) return ta - tb;
+            var depth = depthOf(b) - depthOf(a);
+            if (depth) return depth;
+            var ua = a.unscheduled_since || Infinity,
+              ub = b.unscheduled_since || Infinity;
+            if (ua !== ub) return ua - ub;
+            return a.created - b.created;
+          });
+          return pool[0] || null;
+        }
+
+        function upcomingCandidate() {
+          var pool = visibleTodos.filter(function (t) {
+            if (isEvent(t) || t.done) return false;
+            if (startBlocked(t) || blockedByDependency(t)) return false;
+            var d = dayDelta(itemDate(t));
+            return d !== null && d > 0;
+          });
+          pool.sort(function (a, b) {
+            var da = parseDate(itemDate(a)),
+              db = parseDate(itemDate(b));
+            return (
+              (da ? da.getTime() : Infinity) - (db ? db.getTime() : Infinity) ||
+              a.created - b.created
+            );
+          });
+          return pool[0] || null;
+        }
+
         function scheduledToday(t) {
           return !isEvent(t) && taskDate(t) === todayISO();
         }
@@ -956,6 +1047,46 @@
                 gk.esc(label) +
                 "</span>"
             : "";
+        }
+
+        function nextStepRowHTML(t) {
+          var d = dayDelta(itemDate(t));
+          var when = "";
+          if (d !== null && d < 0) when = "Overdue";
+          else if (d === 0) when = t.due ? "Due today" : "Today";
+          var chips = "";
+          if (when)
+            chips += '<span class="habit-tag">' + gk.esc(when) + "</span>";
+          if (isHabit(t))
+            chips +=
+              '<span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
+              icon("chart", "\u25a5") +
+              habitStrength(t) +
+              "</span>";
+          chips += deleteChipHTML(t);
+          var title = isHabit(t) ? "Check off for today" : "Toggle done";
+          return (
+            '<div class="gk-li next-step' +
+            (t.due === todayISO() ? " due-today" : "") +
+            '" data-id="' +
+            t.id +
+            '">' +
+            '<label class="gk-check" aria-label="Toggle done" title="' +
+            gk.esc(title) +
+            '"><input type="checkbox"><i></i></label>' +
+            '<div class="gk-li-main edit" role="button" tabindex="0" title="Edit task"><b>' +
+            gk.esc(t.text) +
+            "</b>" +
+            chips +
+            "</div>" +
+            '<button class="gk-btn ghost xs skip-next" type="button" aria-label="Skip for now" title="Skip for now">' +
+            icon("forward", "\u203a") +
+            "</button>" +
+            (scheduledToday(t) && !isHabit(t)
+              ? '<button class="gk-btn ghost xs reschedule" type="button" aria-label="Reschedule to next day" title="Reschedule to next day"><span class="reschedule-icon" aria-hidden="true">\u2192</span><span class="reschedule-label">Reschedule</span></button>'
+              : "") +
+            "</div>"
+          );
         }
 
         function habitRowHTML(t) {
@@ -1221,7 +1352,37 @@
                 .join("") +
               "</div></div>";
           }
-          listEl.innerHTML = groupsHTML + finishedHTML;
+          var slotHTML = "";
+          if (!searchQuery) {
+            var candidate = nextCandidate();
+            if (candidate) {
+              slotHTML =
+                '<div class="group next-slot"><div class="gk-group-title">' +
+                icon("bolt", "\u26a1") +
+                ' Next step <span class="gcount">1</span></div><div class="gk-card gk-stack">' +
+                nextStepRowHTML(candidate) +
+                "</div></div>";
+            } else {
+              var upcoming = upcomingCandidate();
+              var hint = upcoming
+                ? "Next: " +
+                  gk.esc(upcoming.text) +
+                  " \u00b7 " +
+                  gk.esc(dayLabel(itemDate(upcoming)))
+                : visible.some(function (t) {
+                      return !t.done && !isEvent(t);
+                    })
+                  ? "Everything open is waiting on a start date or dependency."
+                  : "Nothing actionable right now.";
+              slotHTML =
+                '<div class="group next-slot"><div class="gk-group-title">' +
+                icon("check", "\u2713") +
+                ' Next step</div><div class="gk-card gk-stack"><div class="next-empty">' +
+                hint +
+                "</div></div></div>";
+            }
+          }
+          listEl.innerHTML = slotHTML + groupsHTML + finishedHTML;
         }
 
         function load() {
@@ -1832,6 +1993,12 @@
           if (e.target.closest("#clear-search")) {
             clearSearch();
             searchEl.focus();
+            return;
+          }
+          var skipBtn = e.target.closest(".skip-next");
+          if (skipBtn) {
+            skippedNext[skipBtn.closest(".gk-li").dataset.id] = true;
+            render();
             return;
           }
           var rescheduleBtn = e.target.closest(".reschedule");

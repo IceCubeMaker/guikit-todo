@@ -22,6 +22,9 @@ Python server that persists items to a JSON file.
   empty); it updates as tasks are checked off.
 - Tasks **expire by default**: once their day (due, else do) has passed they vanish. Untick
   *Disappear when overdue* in the sheet to keep one around.
+- **Next step slot:** at the very top of the list, one spotlit actionable item (unblocked and
+  started; due-today/overdue first, then habits due, then the oldest undated). Skip (›) rotates to
+  the next candidate for the session; checking it off advances the slot. Hidden while searching.
 - **Finished tasks:** checking a task off moves it to a **Finished** section at the bottom
   (most recently finished first; unchecking returns it). Finished tasks are auto-deleted
   **1 day** after completion (`done_at`); there is no manual clear button. The Today progress
