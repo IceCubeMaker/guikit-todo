@@ -16,16 +16,20 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link
       rel="stylesheet"
-      href="https://ka-f.webawesome.com/webawesome@3.16.0/styles/themes/default.css"
+      href="/vendor/webawesome/styles/themes/default.css"
     />
     <link
       rel="stylesheet"
-      href="https://ka-f.webawesome.com/webawesome@3.16.0/styles/color/palettes/default.css"
+      href="/vendor/webawesome/styles/color/palettes/default.css"
     />
     <script
       type="module"
-      src="https://ka-f.webawesome.com/webawesome@3.16.0/webawesome.loader.js"
+      src="/vendor/webawesome/webawesome.loader.js"
     ></script>
+    <script type="module">
+      import { setIconPath } from "/vendor/webawesome/webawesome.loader.js";
+      setIconPath("/vendor/icons");
+    </script>
     <style>
       :root {
         --paper: #fffdf4;
@@ -923,8 +927,10 @@
         function toast(msg, action) {
           var host = document.getElementById("toasts");
           if (!host) return;
-          var el = document.createElement("wa-alert");
+          var el = document.createElement("wa-callout");
           el.setAttribute("variant", "neutral");
+          el.setAttribute("appearance", "filled");
+          el.setAttribute("size", "s");
           el.innerHTML = esc(msg);
           if (action) {
             var actionBtn = document.createElement("wa-button");
@@ -940,7 +946,6 @@
             el.appendChild(actionBtn);
           }
           host.appendChild(el);
-          el.open = true;
           setTimeout(
             function () {
               el.remove();

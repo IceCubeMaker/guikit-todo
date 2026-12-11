@@ -1,6 +1,6 @@
 /* guikit-todo service worker: cache the app shell for install/offline
    launches. API calls always go to the network (data stays live). */
-var CACHE = "guikit-todo-v2";
+var CACHE = "guikit-todo-v3";
 var SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -8,6 +8,9 @@ var SHELL = [
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
+  "/vendor/webawesome/webawesome.loader.js",
+  "/vendor/webawesome/styles/themes/default.css",
+  "/vendor/webawesome/styles/color/palettes/default.css",
 ];
 
 self.addEventListener("install", function (e) {

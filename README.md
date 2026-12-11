@@ -4,8 +4,7 @@ A small to-do list web app built with [Web Awesome](https://webawesome.com/) web
 (pinned CDN build, dark theme mapped onto the machine's pink brand), with a tiny stdlib
 Python server that persists items to a JSON file.
 
-- No build step: Python 3 stdlib server; the UI loads Web Awesome 3.16.0 from its pinned CDN
-  (vendoring it under `static/` for fully offline use is a follow-up).
+- No build step: Python 3 stdlib server; Web Awesome 3.16.0 is vendored under `static/vendor/`.
 - REST API (`/api/todos`) so the list survives reloads and is shared across browsers.
 - Dark Web Awesome theme (pink brand) mapped onto the previous guikit colour roles
   (`--gk-*` aliases in the page CSS), so the look stayed put.
@@ -138,14 +137,15 @@ checked off automatically.
 
 ## Theme
 
-The UI uses [Web Awesome](https://webawesome.com/) 3.16.0 (default theme,
-dark colour scheme, pink brand) loaded from its pinned CDN
-(`ka-f.webawesome.com/webawesome@3.16.0`). The page's `--gk-*` variables are
-aliased to Web Awesome tokens (`--wa-color-*`) so existing custom CSS kept
-working through the migration. To make the app fully offline/self-hostable,
-vendor the WA loader, theme CSS, and the component chunks actually used
-(wa-button/input/textarea/checkbox/icon/alert) under `static/` and point the
-links there.
+The UI uses [Web Awesome](https://webawesome.com/) 3.16.0, **vendored** under
+`static/vendor/webawesome/` (loader, chunks, and the components actually used:
+button, input, textarea, checkbox, icon, callout) with the default theme,
+pink brand, and a light colour scheme. Icons are Font Awesome SVGs served
+locally from `static/vendor/icons/solid/` via `setIconPath`, so the app shell
+needs no external requests. The page's `--gk-*` variables are aliased to Web
+Awesome tokens (`--wa-color-*`) so existing custom CSS kept working through
+the migration. To upgrade: replace the vendored files with the same paths
+from a newer `@awesome.me/webawesome` package `dist-cdn/` build.
 
 ## Hosting
 
