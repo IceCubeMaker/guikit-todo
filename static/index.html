@@ -676,9 +676,6 @@
         align-items: center;
         gap: 8px;
       }
-      #cancel-btn[hidden] {
-        display: none;
-      }
       @media (max-width: 560px) {
         body {
           padding: 16px 16px calc(96px + env(safe-area-inset-bottom, 0px));
@@ -834,9 +831,6 @@
             <small class="sym-helper">Checking off a habit schedules its next occurrence instead of finishing it.</small>
           </div>
           <div class="sheet-actions">
-            <wa-button id="cancel-btn" type="button" size="s" appearance="plain" variant="neutral" aria-label="Cancel" title="Cancel" hidden>
-              <wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Cancel</span>
-            </wa-button>
             <wa-button id="good-enough-btn" type="button" size="s" appearance="outlined" variant="neutral" aria-label="Good enough" title="Finish as good enough" hidden>
               <wa-icon name="circle-half-stroke"></wa-icon><span class="sym-text">Good enough</span>
             </wa-button>
@@ -881,8 +875,7 @@
           eventEndTimeEl = $("task-event-end-time"),
           locationEl = $("task-location"),
           notesEl = $("task-notes"),
-          submitBtn = $("submit-btn"),
-          cancelBtn = $("cancel-btn");
+          submitBtn = $("submit-btn");
 
         function api(method, path, body) {
           return fetch(path, {
@@ -1836,7 +1829,6 @@
 
         function setOpen(on) {
           sheet.classList.toggle("open", on);
-          cancelBtn.hidden = !on;
           $("scrim").hidden = !on;
           $("sheet-close").hidden = !on;
           fitKeyboard();
@@ -2242,7 +2234,6 @@
           }
         });
 
-        $("cancel-btn").addEventListener("click", closeSheet);
         goodEnoughBtn.addEventListener("click", function () {
           if (!editingId) return;
           var t = todos.find(function (x) {
