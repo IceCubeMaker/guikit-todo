@@ -222,6 +222,13 @@
         justify-content: space-between;
         margin: 0 4px 6px;
       }
+      .group-title[data-toggle-group] {
+        cursor: pointer;
+      }
+      .show-more {
+        align-self: center;
+        margin-top: 4px;
+      }
       .gcount {
         color: var(--gk-dim);
         font-variant-numeric: tabular-nums;
@@ -948,6 +955,11 @@
         var visibleTodos = [];
         var renderedStartBlockedIds = "";
         var searchQuery = "";
+        var noDateExpanded = false;
+        try {
+          noDateExpanded =
+            localStorage.getItem("guikit-todo:nodate-expanded") === "1";
+        } catch (e) {}
 
         function matchesQuery(t) {
           if (!searchQuery) return true;
@@ -1500,19 +1512,44 @@
                   '%"></span></div>' +
                   "</div>";
               }
+              var isNoDate = key === "none";
+              var collapsed =
+                isNoDate && !noDateExpanded && !searchQuery && g.items.length > 3;
+              var shownItems = collapsed ? g.items.slice(0, 3) : g.items;
+              var countText = collapsed
+                ? "3/" + g.items.length
+                : g.items.length;
+              var titleAttrs = isNoDate
+                ? ' data-toggle-group="none" role="button" tabindex="0" aria-expanded="' +
+                  (collapsed ? "false" : "true") +
+                  '" title="Show ' +
+                  (collapsed ? "all" : "less") +
+                  '"'
+                : "";
+              var chevron = isNoDate
+                ? icon(collapsed ? "chevron-down" : "chevron-up", collapsed ? "\u2304" : "\u2303") + " "
+                : "";
               return (
-                '<div class="group"><div class="group-title">' +
+                '<div class="group"><div class="group-title"' +
+                titleAttrs +
+                ">" +
+                chevron +
                 esc(g.label) +
                 ' <span class="gcount">' +
-                g.items.length +
+                countText +
                 "</span></div>" +
                 progressHTML +
                 '<div class="card stack">' +
-                g.items
+                shownItems
                   .map(function (t) {
                     return rowHTML(t, 0);
                   })
                   .join("") +
+                (collapsed
+                  ? '<wa-button class="show-more" type="button" size="s" appearance="plain" variant="neutral" data-toggle-group="none">Show all ' +
+                    g.items.length +
+                    "</wa-button>"
+                  : "") +
                 "</div></div>"
               );
             })
@@ -2357,6 +2394,18 @@
             load();
             return;
           }
+          var toggleEl = e.target.closest("[data-toggle-group]");
+          if (toggleEl) {
+            noDateExpanded = !noDateExpanded;
+            try {
+              localStorage.setItem(
+                "guikit-todo:nodate-expanded",
+                noDateExpanded ? "1" : "0",
+              );
+            } catch (err) {}
+            render();
+            return;
+          }
           var dotBtn = e.target.closest(".dot-check");
           if (dotBtn) {
             if (dotBtn.disabled) return;
@@ -2404,6 +2453,12 @@
 
         listEl.addEventListener("keydown", function (e) {
           if (e.key !== "Enter" && e.key !== " ") return;
+          var toggleEl = e.target.closest("[data-toggle-group]");
+          if (toggleEl) {
+            e.preventDefault();
+            toggleEl.click();
+            return;
+          }
           var trigger = e.target.closest(".edit");
           if (!trigger) return;
           e.preventDefault();

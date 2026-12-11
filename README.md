@@ -35,6 +35,8 @@ Python server that persists items to a JSON file.
   the list is grouped by the task's day (due, else do):
   each of the next 7 days, then `Next week`, `In 2 weeks`, `In 3 weeks`, `In a month`, `In 2 months`…
   `In half a year`, `In a year`, `In 2 years`…, with `Today` first, then `No date`, `Overdue`.
+  `No date` starts collapsed to a 3-item preview (`Show all` / tap its heading to expand;
+  remembered, and search always shows matches).
   The `Today` section has a progress bar (`done / total`, including rendered subtasks, `0%` when
   empty); it updates as tasks are checked off.
 - Tasks **expire by default**: once their day (due, else do) has passed they vanish. Untick
