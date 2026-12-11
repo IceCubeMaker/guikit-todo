@@ -1061,10 +1061,21 @@
         function displayDate(t) {
           var scheduled = itemDate(t);
           if (scheduled) return scheduled;
-          if (isEvent(t) || t.done || !t.unscheduled_since) return null;
+          if (isEvent(t) || t.done) return null;
+          if (t.start && t.start > todayISO()) return t.start;
+          if (!t.unscheduled_since) return null;
           return dateISO(
-            new Date((Number(t.unscheduled_since) + UNSCHEDULED_TTL) * 1000),
+            new Date((effectiveUnscheduledSince(t) + UNSCHEDULED_TTL) * 1000),
           );
+        }
+
+        function effectiveUnscheduledSince(t) {
+          var since = Number(t.unscheduled_since) || 0;
+          if (t.start) {
+            var start = parseDate(t.start);
+            if (start) since = Math.max(since, start.getTime() / 1000);
+          }
+          return since;
         }
 
         // Which date bucket a task belongs to; order sorts the buckets.
@@ -1184,16 +1195,18 @@
         function unscheduledExpired(t) {
           if (isEvent(t)) return false;
           if (t.do || t.due || !t.unscheduled_since) return false;
+          if (t.start && t.start > todayISO()) return false;
           return (
-            Date.now() / 1000 - Number(t.unscheduled_since) >= UNSCHEDULED_TTL
+            Date.now() / 1000 - effectiveUnscheduledSince(t) >= UNSCHEDULED_TTL
           );
         }
 
         function deletionCountdown(t) {
           if (isEvent(t) || t.done || t.do || t.due || !t.unscheduled_since)
             return "";
+          if (t.start && t.start > todayISO()) return "";
           var remaining =
-            Number(t.unscheduled_since) + UNSCHEDULED_TTL - Date.now() / 1000;
+            effectiveUnscheduledSince(t) + UNSCHEDULED_TTL - Date.now() / 1000;
           if (remaining <= 0) return "deleted today";
           var days = Math.round(remaining / 86400);
           if (days >= 1)

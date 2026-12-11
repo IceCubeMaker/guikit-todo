@@ -209,7 +209,12 @@ UNSCHEDULED_TTL = 7 * 86400
 
 
 def unscheduled_expired(todo, now=None):
-    """True when a task has remained scheduleless (`do` and `due` empty) for 7 days."""
+    """True when a task has remained scheduleless (`do` and `due` empty) for 7 days.
+
+    A future `start` date exempts the task until that date; once the start
+    date has passed, the 7-day clock counts from the start date at the
+    earliest (never from before it).
+    """
     if todo.get("kind") == "event":
         return False
     if todo.get("do") or todo.get("due"):
@@ -221,6 +226,18 @@ def unscheduled_expired(todo, now=None):
     if since <= 0:
         return False
     now = time.time() if now is None else now
+    start_iso = todo.get("start")
+    if start_iso:
+        today_iso = datetime.date.today().isoformat()
+        if start_iso > today_iso:
+            return False
+        try:
+            start_epoch = datetime.datetime.combine(
+                datetime.date.fromisoformat(start_iso), datetime.time.min
+            ).timestamp()
+            since = max(since, start_epoch)
+        except ValueError:
+            pass
     return now - since >= UNSCHEDULED_TTL
 
 

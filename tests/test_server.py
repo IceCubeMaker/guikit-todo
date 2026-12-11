@@ -1141,6 +1141,43 @@ class ApiTest(unittest.TestCase):
             (datetime.date.today() + datetime.timedelta(days=2)).isoformat(),
         )
 
+    def test_future_start_exempts_unscheduled_expiry(self):
+        today = datetime.date.today()
+        future = (today + datetime.timedelta(days=10)).isoformat()
+        _, t = self.call("POST", "/api/todos", {"text": "future", "start": future})
+        store = server.Handler.store
+        with store.lock:
+            item = next(x for x in store.items if x["id"] == t["id"])
+            item["unscheduled_since"] = datetime.datetime.now().timestamp() - 30 * 86400
+            store._save()
+        _, items = self.call("GET", "/api/todos")
+        self.assertIn(t["id"], [x["id"] for x in items])
+
+    def test_unscheduled_clock_starts_at_start_date(self):
+        today = datetime.date.today()
+        # start already passed 10 days ago -> clock started then, so it expires
+        past_start = (today - datetime.timedelta(days=10)).isoformat()
+        _, old = self.call(
+            "POST", "/api/todos", {"text": "old start", "start": past_start}
+        )
+        # start yesterday -> clock started yesterday, still kept
+        recent_start = (today - datetime.timedelta(days=1)).isoformat()
+        _, recent = self.call(
+            "POST", "/api/todos", {"text": "recent start", "start": recent_start}
+        )
+        store = server.Handler.store
+        with store.lock:
+            for item in store.items:
+                if item["id"] in (old["id"], recent["id"]):
+                    item["unscheduled_since"] = (
+                        datetime.datetime.now().timestamp() - 30 * 86400
+                    )
+            store._save()
+        _, items = self.call("GET", "/api/todos")
+        ids = [x["id"] for x in items]
+        self.assertNotIn(old["id"], ids)
+        self.assertIn(recent["id"], ids)
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

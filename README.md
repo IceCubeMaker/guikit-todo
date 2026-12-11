@@ -36,7 +36,9 @@ Python server that persists items to a JSON file.
   each of the next 7 days, then `Next week`, `In 2 weeks`, `In 3 weeks`, `In a month`, `In 2 months`…
   `In half a year`, `In a year`, `In 2 years`…, with `Today` first, then `No date`, `Overdue`.
   Unscheduled tasks are shown as if scheduled on the day they will be auto-deleted
-  (`unscheduled_since` + 7 days), so they surface in that day's group; the rare item with no
+  (`unscheduled_since` + 7 days), so they surface in that day's group — except tasks with a
+  future *Start*, which are exempt from the 7-day deletion until that date (the clock then
+  counts from the start date) and are grouped/sorted by their start date; the rare item with no
   deletion timestamp falls back to `No date`, which starts collapsed to a 3-item preview
   (`Show all` / tap its heading to expand; remembered, and search always shows matches).
   The `Today` section has a progress bar (`done / total`, including rendered subtasks, `0%` when
