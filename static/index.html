@@ -67,7 +67,7 @@
       .row {
         transition: transform 0.18s ease;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 9px;
         padding: 9px 6px;
         border: 0;
@@ -76,9 +76,12 @@
       }
       .bullet {
         flex: 0 0 auto;
-        width: 14px;
-        text-align: center;
-        font-size: 15px;
+        width: 36px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+        margin-top: -6px;
+        font-size: 18px;
         line-height: 1;
         color: var(--gk-sub);
       }
@@ -94,7 +97,7 @@
         height: 36px;
         display: grid;
         place-items: center;
-        margin: 0;
+        margin: -6px 0 0;
         padding: 0;
         border: 0;
         border-radius: 8px;
@@ -224,6 +227,16 @@
       }
       .group-title[data-toggle-group] {
         cursor: pointer;
+      }
+      .group-title-main {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .habit-tag wa-icon,
+      .event-tag wa-icon,
+      .delete-tag wa-icon {
+        vertical-align: -2px;
       }
       .show-more {
         align-self: center;
@@ -1544,8 +1557,9 @@
                 '<div class="group"><div class="group-title"' +
                 titleAttrs +
                 ">" +
-                chevron +
-                esc(g.label) +
+                (isNoDate
+                  ? '<span class="group-title-main">' + chevron + esc(g.label) + "</span>"
+                  : esc(g.label)) +
                 ' <span class="gcount">' +
                 countText +
                 "</span></div>" +
@@ -1573,8 +1587,9 @@
             });
             finishedHTML =
               '<div class="group"><div class="group-title">' +
+              '<span class="group-title-main">' +
               icon("check", "\u2713") +
-              ' Finished <span class="gcount">' +
+              ' Finished</span> <span class="gcount">' +
               finishedAll.length +
               '</span></div><div class="card stack">' +
               finishedRoots
@@ -1590,8 +1605,9 @@
             if (candidate) {
               slotHTML =
                 '<div class="group next-slot"><div class="group-title">' +
+                '<span class="group-title-main">' +
                 icon("bolt", "\u26a1") +
-                ' Next step <span class="gcount">1</span></div><div class="card stack">' +
+                ' Next step</span> <span class="gcount">1</span></div><div class="card stack">' +
                 nextStepRowHTML(candidate) +
                 "</div></div>";
             } else {
@@ -1608,8 +1624,9 @@
                   : "Nothing actionable right now.";
               slotHTML =
                 '<div class="group next-slot"><div class="group-title">' +
+                '<span class="group-title-main">' +
                 icon("check", "\u2713") +
-                ' Next step</div><div class="card stack"><div class="next-empty">' +
+                ' Next step</span></div><div class="card stack"><div class="next-empty">' +
                 hint +
                 "</div></div></div>";
             }
