@@ -1,6 +1,6 @@
 /* guikit-todo service worker: cache the app shell for install/offline
    launches. API calls always go to the network (data stays live). */
-var CACHE = "guikit-todo-v1";
+var CACHE = "guikit-todo-v2";
 var SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -57,6 +57,7 @@ self.addEventListener("fetch", function (e) {
           hit ||
           fetch(e.request)
             .then(function (res) {
+              if (!res.ok) return res;
               var copy = res.clone();
               caches
                 .open(CACHE)
@@ -81,6 +82,7 @@ self.addEventListener("fetch", function (e) {
     e.respondWith(
       fetch(e.request)
         .then(function (res) {
+          if (!res.ok) return res;
           var copy = res.clone();
           caches
             .open(CACHE)
@@ -102,6 +104,7 @@ self.addEventListener("fetch", function (e) {
     caches.match(e.request).then(function (hit) {
       var network = fetch(e.request)
         .then(function (res) {
+          if (!res.ok) return res;
           var copy = res.clone();
           caches
             .open(CACHE)
