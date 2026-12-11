@@ -186,7 +186,7 @@
       }
       .head {
         display: flex;
-        align-items: flex-end;
+        align-items: center;
         justify-content: space-between;
         gap: 12px;
       }
@@ -214,7 +214,7 @@
         flex: 1;
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        gap: 22px;
       }
       #list > .empty {
         flex: 1;
@@ -223,7 +223,7 @@
       .group .group-title {
         display: flex;
         justify-content: space-between;
-        margin: 0 4px 6px;
+        margin: 0 4px 8px;
       }
       .group-title[data-toggle-group] {
         cursor: pointer;
@@ -382,7 +382,14 @@
         vertical-align: 1px;
       }
       #list .row-main {
-        align-items: flex-start;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 8px;
+        row-gap: 2px;
+      }
+      #list .row-main b {
+        font-weight: 600;
       }
       .habit-tag {
         display: inline-block;
@@ -612,9 +619,11 @@
           class="field"
           id="task-search"
           type="search"
-          placeholder="⌕ Search…"
+          placeholder="Search…"
           aria-label="Search"
-          autocomplete="off"></wa-input>
+          autocomplete="off"
+          ><wa-icon slot="start" name="magnifying-glass"></wa-icon
+        ></wa-input>
         <wa-button id="search-clear" type="button" appearance="plain" variant="neutral" size="s" aria-label="Clear search" title="Clear search" hidden>
           ✕
         </wa-button>
