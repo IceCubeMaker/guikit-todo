@@ -226,9 +226,6 @@
         color: var(--gk-dim);
         font-variant-numeric: tabular-nums;
       }
-      #list .row .del {
-        margin-left: 4px;
-      }
       #list .row .reschedule {
         flex: 0 0 auto;
         margin-left: 4px;
@@ -569,11 +566,7 @@
         align-items: center;
         gap: 8px;
       }
-      #delete-btn {
-        margin-left: auto;
-      }
-      #cancel-btn[hidden],
-      #delete-btn[hidden] {
+      #cancel-btn[hidden] {
         display: none;
       }
       @media (max-width: 560px) {
@@ -723,9 +716,6 @@
             <wa-button id="cancel-btn" type="button" size="s" appearance="plain" variant="neutral" aria-label="Cancel" title="Cancel" hidden>
               <wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Cancel</span>
             </wa-button>
-            <wa-button id="delete-btn" type="button" size="s" appearance="outlined" variant="danger" aria-label="Delete" title="Delete" hidden>
-              <wa-icon name="xmark"></wa-icon><span class="sym-text">Delete</span>
-            </wa-button>
           </div>
         </div>
       </form>
@@ -766,8 +756,7 @@
           locationEl = $("task-location"),
           notesEl = $("task-notes"),
           submitBtn = $("submit-btn"),
-          cancelBtn = $("cancel-btn"),
-          deleteBtn = $("delete-btn");
+          cancelBtn = $("cancel-btn");
 
         function api(method, path, body) {
           return fetch(path, {
@@ -1221,7 +1210,7 @@
               ? '<span class="event-tag">' + PIN_SVG + esc(t.location) + "</span>"
               : "") +
             "</div>" +
-            '<wa-button class="del" appearance="plain" variant="neutral" size="s" aria-label="Delete" title="Delete">' + icon("close", "\u2715") + "</wa-button></div>"
+            "</div>"
           );
         }
 
@@ -1296,7 +1285,7 @@
             "</span>" +
             deleteChipHTML(t) +
             "</div>" +
-            '<wa-button class="del" appearance="plain" variant="neutral" size="s" aria-label="Delete" title="Delete">' + icon("close", "\u2715") + "</wa-button></div>"
+            "</div>"
           );
         }
 
@@ -1356,7 +1345,7 @@
             (scheduledToday(t) && !finishedMode && !t.done
               ? '<wa-button class="reschedule" type="button" appearance="plain" variant="neutral" size="s" aria-label="Reschedule to next day" title="Reschedule to next day">'+icon("forward", "\u203a")+'<span class="reschedule-label">Reschedule</span></wa-button>'
               : "") +
-            '<wa-button class="del" appearance="plain" variant="neutral" size="s" aria-label="Delete" title="Delete">' + icon("close", "\u2715") + "</wa-button></div>";
+            "</div>";
           if (kids.length) {
             html +=
               '<div class="subtasks" data-parent="' +
@@ -1905,7 +1894,6 @@
           autoRescheduleEl.checked = t ? t.auto_reschedule === true : false;
           allowInAdvanceEl.checked = t ? t.allow_in_advance === true : false;
           setSubmitLabel(t);
-          deleteBtn.hidden = !t;
 
           var selfId = t ? t.id : null;
           var parentBlocked = selfId ? reachable(selfId, "parent") : {};
@@ -2032,31 +2020,6 @@
         $("cancel-btn").addEventListener("click", closeSheet);
         $("sheet-close").addEventListener("click", closeSheet);
         $("scrim").addEventListener("click", closeSheet);
-
-        $("delete-btn").addEventListener("click", function () {
-          if (!editingId) return;
-          var id = editingId;
-          api("DELETE", "/api/todos/" + id)
-            .then(function () {
-              var removed = todos.filter(function (x) {
-                return x.id === id;
-              })[0];
-              todos = todos.filter(function (x) {
-                return x.id !== id;
-              });
-              todos.forEach(function (x) {
-                if (x.parent === id)
-                  x.parent = (removed && removed.parent) || null;
-                if (x.depends_on === id) x.depends_on = null;
-              });
-              render();
-              closeSheet();
-              toast("\u2715 Deleted");
-            })
-            .catch(function () {
-              toast("Could not delete");
-            });
-        });
 
         $("grabber").addEventListener("click", function () {
           if (isOpen()) closeSheet();

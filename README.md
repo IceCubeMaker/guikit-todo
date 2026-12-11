@@ -16,7 +16,8 @@ Python server that persists items to a JSON file.
 - **Export / Import JSON:** header buttons download the full list as
   `guikit-todo-YYYY-MM-DD.json` and import it back (replace-all or merge by id), the transfer
   format for backups and future local/sync modes. Every item carries `updated_at`.
-- **Swipe to delete:** swipe a row left (past ~90px) to delete it; small swipes snap back and
+- **Swipe to delete (only way):** swipe a row left (past ~90px) to delete it — there are no
+  delete buttons; small swipes snap back and
   vertical scrolling never triggers it. The phone viewport is locked to the screen
   (`user-scalable=no`, `touch-action: pan-y`, `viewport-fit=cover`) — scroll only, no pinch zoom.
 - **Installable PWA:** `manifest.webmanifest` + `sw.js` (app-shell cache; API always network)
