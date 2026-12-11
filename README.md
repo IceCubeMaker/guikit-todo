@@ -30,13 +30,15 @@ Python server that persists items to a JSON file.
   No decoration beyond that.
 - **Symbols over words:** controls and field labels use Web Awesome/Font Awesome line icons (list/calendar/bolt,
   check/clock/undo, chart, pin, …) with full text on wide screens and icon-only on narrow screens;
-  tooltips/ARIA labels keep the words. Countdown chips are compact (`7d`, `5h`, `12m`).
+  tooltips/ARIA labels keep the words. Countdown chips read `deleted in N days` (then hours/minutes).
 - **Start**, **due** and **do** dates per task. Start blocks checking a task off until that day;
   the list is grouped by the task's day (due, else do):
   each of the next 7 days, then `Next week`, `In 2 weeks`, `In 3 weeks`, `In a month`, `In 2 months`…
   `In half a year`, `In a year`, `In 2 years`…, with `Today` first, then `No date`, `Overdue`.
-  `No date` starts collapsed to a 3-item preview (`Show all` / tap its heading to expand;
-  remembered, and search always shows matches).
+  Unscheduled tasks are shown as if scheduled on the day they will be auto-deleted
+  (`unscheduled_since` + 7 days), so they surface in that day's group; the rare item with no
+  deletion timestamp falls back to `No date`, which starts collapsed to a 3-item preview
+  (`Show all` / tap its heading to expand; remembered, and search always shows matches).
   The `Today` section has a progress bar (`done / total`, including rendered subtasks, `0%` when
   empty); it updates as tasks are checked off.
 - Tasks **expire by default**: once their day (due, else do) has passed they vanish. Untick

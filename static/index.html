@@ -919,9 +919,20 @@
           return d ? d < today() : false;
         }
 
+        // Unscheduled tasks are listed as if scheduled on the day they
+        // will be auto-deleted (unscheduled_since + 7 days).
+        function displayDate(t) {
+          var scheduled = itemDate(t);
+          if (scheduled) return scheduled;
+          if (isEvent(t) || t.done || !t.unscheduled_since) return null;
+          return dateISO(
+            new Date((Number(t.unscheduled_since) + UNSCHEDULED_TTL) * 1000),
+          );
+        }
+
         // Which date bucket a task belongs to; order sorts the buckets.
         function bucket(t) {
-          var s = itemDate(t);
+          var s = displayDate(t);
           if (!s) return { key: "none", label: "No date", order: -1e9 + 1 };
           var d = dayDelta(s);
           if (d < 0) {
@@ -1473,8 +1484,8 @@
                 var aHasDue = !!a.due,
                   bHasDue = !!b.due;
                 if (aHasDue !== bHasDue) return aHasDue ? -1 : 1;
-                var da = parseDate(taskDate(a)),
-                  db = parseDate(taskDate(b));
+                var da = parseDate(displayDate(a)),
+                  db = parseDate(displayDate(b));
                 var ta = da ? da.getTime() : Infinity,
                   tb = db ? db.getTime() : Infinity;
                 return ta - tb || a.created - b.created;
