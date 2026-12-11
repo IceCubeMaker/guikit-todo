@@ -1,6 +1,6 @@
 /* guikit-todo service worker: cache the app shell for install/offline
    launches. API calls always go to the network (data stays live). */
-var CACHE = "guikit-todo-v3";
+var CACHE = "guikit-todo-v4";
 var SHELL = [
   "/",
   "/manifest.webmanifest",

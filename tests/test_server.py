@@ -989,7 +989,7 @@ class ApiTest(unittest.TestCase):
         self.assertIn("512x512", sizes)
         with urllib.request.urlopen(self.base + "/sw.js") as r:
             self.assertEqual(r.status, 200)
-            self.assertIn("guikit-todo-v3", r.read().decode())
+            self.assertIn("guikit-todo-v4", r.read().decode())
         with urllib.request.urlopen(self.base + "/icons/icon-192.png") as r:
             self.assertEqual(r.status, 200)
             self.assertTrue(r.headers.get_content_type() == "image/png")

@@ -29,6 +29,16 @@
     <script type="module">
       import { setIconPath } from "/vendor/webawesome/webawesome.loader.js";
       setIconPath("/vendor/icons");
+      // Register the components we use up front, so sheet fields are
+      // never caught un-upgraded (invisible) on first open.
+      await Promise.all([
+        import("/vendor/webawesome/components/button/button.js"),
+        import("/vendor/webawesome/components/input/input.js"),
+        import("/vendor/webawesome/components/textarea/textarea.js"),
+        import("/vendor/webawesome/components/checkbox/checkbox.js"),
+        import("/vendor/webawesome/components/icon/icon.js"),
+        import("/vendor/webawesome/components/callout/callout.js"),
+      ]);
     </script>
     <style>
       :root {
