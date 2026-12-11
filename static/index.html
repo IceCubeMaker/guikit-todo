@@ -41,6 +41,7 @@
         --gk-accent2: #1f8a9e;
         --gk-warn: #b7791f;
         --gk-font-k: 1;
+        --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
         --card-radius: 12px;
       }
       .h1 {
@@ -65,7 +66,7 @@
         gap: 4px;
       }
       .row {
-        transition: transform 0.18s ease;
+        transition: transform 0.18s var(--ease-out);
         display: flex;
         align-items: flex-start;
         gap: 9px;
@@ -92,6 +93,10 @@
         color: var(--gk-sub);
       }
       .dot-check {
+        transition:
+          transform 0.15s var(--ease-out),
+          color 0.15s var(--ease-out),
+          opacity 0.15s var(--ease-out);
         flex: 0 0 auto;
         width: 36px;
         height: 36px;
@@ -106,6 +111,9 @@
         color: var(--gk-accent);
         font-size: 24px;
         line-height: 1;
+      }
+      .dot-check:active {
+        transform: scale(0.8);
       }
       .dot-check:focus-visible {
         outline: 2px solid var(--gk-accent);
@@ -125,6 +133,73 @@
       }
       .row.swiping {
         transition: none;
+      }
+      @keyframes row-in {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes pop-in {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      html:not(.settled) #list .row {
+        animation: row-in 0.28s var(--ease-out) both;
+      }
+      html:not(.settled) #list .row:nth-child(2) {
+        animation-delay: 0.03s;
+      }
+      html:not(.settled) #list .row:nth-child(3) {
+        animation-delay: 0.06s;
+      }
+      html:not(.settled) #list .row:nth-child(4) {
+        animation-delay: 0.09s;
+      }
+      html:not(.settled) #list .row:nth-child(n + 5) {
+        animation-delay: 0.12s;
+      }
+      .row:hover {
+        background: rgba(38, 50, 74, 0.04);
+      }
+      .scrim:not([hidden]) {
+        animation: fade-in 0.18s var(--ease-out);
+      }
+      .task-picker-results:not([hidden]) {
+        animation: pop-in 0.16s var(--ease-out);
+      }
+      wa-button {
+        transition: transform 0.15s var(--ease-out);
+      }
+      wa-button:active {
+        transform: scale(0.97);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-delay: 0ms !important;
+          transition-duration: 0.01ms !important;
+        }
       }
       .row-main {
         flex: 1;
@@ -454,7 +529,7 @@
         height: 100%;
         border-radius: inherit;
         background: var(--gk-accent);
-        transition: width 0.2s ease;
+        transition: width 0.2s var(--ease-out);
       }
       /* bottom composer + sheet */
       .scrim {
@@ -537,9 +612,9 @@
         max-height: 0;
         opacity: 0;
         transition:
-          max-height 0.24s ease,
-          opacity 0.16s ease,
-          margin-bottom 0.24s ease;
+          max-height 0.24s var(--ease-out),
+          opacity 0.16s var(--ease-out),
+          margin-bottom 0.24s var(--ease-out);
       }
       .sheet.open .details {
         max-height: var(--details-max, 62vh);
@@ -1648,6 +1723,9 @@
             .then(function (data) {
               todos = data;
               render();
+              setTimeout(function () {
+                document.documentElement.classList.add("settled");
+              }, 700);
             })
             .catch(function () {
               listEl.innerHTML =
