@@ -11,6 +11,9 @@ Python server that persists items to a JSON file.
   task to open the same sheet with its name, Start/Do/Due dates and options.
 - **Search** at the very top: filters by title (and event location/notes); matching subtasks keep
   their parent context; the Today progress bar hides while searching; `/` focuses it on desktop.
+- **Export / Import JSON:** header buttons download the full list as
+  `guikit-todo-YYYY-MM-DD.json` and import it back (replace-all or merge by id), the transfer
+  format for backups and future local/sync modes. Every item carries `updated_at`.
 - **Symbols over words:** controls and field labels use guikit line icons (list/calendar/bolt,
   check/clock/undo, chart, pin, …) with full text on wide screens and icon-only on narrow screens;
   tooltips/ARIA labels keep the words. Countdown chips are compact (`7d`, `5h`, `12m`).
@@ -96,11 +99,13 @@ deploy/              systemd unit used to host it on franz2
 | `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "repeat_from_completion": false, "auto_reschedule": false, "allow_in_advance": false, "kind": "task", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "..."}` | create one (`start`/`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`repeat_from_completion`/`auto_reschedule`/`allow_in_advance` optional; `kind` defaults to `task`; `expire` defaults to `true`, repeat/start options default `false`, `repeat_days` blank = one-off; events require `event_date`) |
 | `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"start": "YYYY-MM-DD" or null, "do": "YYYY-MM-DD" or null, "due": "YYYY-MM-DD" or null}` / `{"repeat_days": N or null, "repeat_from_completion": true, "auto_reschedule": true, "allow_in_advance": true} / `{"kind": "event", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "..."} / {"kind": "task"}`` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link; habit checkoff reschedules) |
 | `DELETE` | `/api/todos/<id>` | — | delete one (subtasks promoted; dependency links cleared) |
+| `POST` | `/api/import` | `{"mode": "replace"\|"merge", "items": [...]}` | import exported items atomically (validated like stored data) |
 
 A task is `{id, text, done, created, kind, start, do, due, expire, parent, depends_on, repeat_days,
 repeat_from_completion, auto_reschedule, allow_in_advance, unscheduled_since, habit_checkoffs,
 habit_expired_reschedules, habit_strength, event_date, end_date, start_time, end_time, location,
-notes, done_at}` (`done_at` is set when a task is checked off, cleared on uncheck); `kind` is `task` (default), `event`, or `habit` (habits require `repeat_days`, scheduled on
+notes, done_at, updated_at}` (`done_at` is set when a task is checked off, cleared on uncheck;
+`updated_at` stamps every create/edit — the merge key for future local/sync modes); `kind` is `task` (default), `event`, or `habit` (habits require `repeat_days`, scheduled on
 `due` else `do`); `start`/`do`/`due`/`event_date`/`end_date` are
 `YYYY-MM-DD` strings or `null`, `start_time`/`end_time` are `HH:MM` or `null`.
 `start` blocks checking off before that date; `expire` (default `true`) makes it vanish once its

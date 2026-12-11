@@ -170,6 +170,7 @@ def _reschedule_expired_habit(todo, today=None):
         int(todo.get("habit_expired_reschedules") or 0) + steps
     )
     todo["habit_strength"] = habit_strength(todo)
+    todo["updated_at"] = time.time()
     return True
 
 
@@ -328,6 +329,9 @@ class Store:
             items = [t for t in data if isinstance(t, dict) and "id" in t]
         except (OSError, ValueError):
             return []
+        return self._normalize_all(items)
+    @staticmethod
+    def _normalize_all(items):
         ids = {t["id"] for t in items}
         for t in items:
             for key in ("parent", "depends_on"):
@@ -414,6 +418,12 @@ class Store:
                     t["done_at"] = float(t["done_at"])
                 except (TypeError, ValueError):
                     t["done_at"] = time.time()
+            try:
+                t["updated_at"] = float(
+                    t.get("updated_at") or t.get("created") or time.time()
+                )
+            except (TypeError, ValueError):
+                t["updated_at"] = time.time()
             t["habit_strength"] = habit_strength(t)
         # legacy repeating tasks migrate to habits; habits are standalone
         for t in items:
@@ -438,6 +448,7 @@ class Store:
                 if target is not None and target.get("kind") in ("event", "habit"):
                     t[key] = None
         return items
+
 
     def _save(self):
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
@@ -552,6 +563,7 @@ class Store:
                     "habit_expired_reschedules": 0,
                     "habit_strength": 0,
                     "done_at": None,
+                    "updated_at": created,
                     "unscheduled_since": None if scheduled else created,
                 }
                 self.items.append(todo)
@@ -585,6 +597,7 @@ class Store:
                     "habit_expired_reschedules": 0,
                     "habit_strength": 0,
                     "done_at": None,
+                    "updated_at": created,
                     "unscheduled_since": None,
                 }
                 self.items.append(todo)
@@ -619,6 +632,7 @@ class Store:
                 "habit_expired_reschedules": 0,
                 "habit_strength": 0,
                 "done_at": None,
+                "updated_at": created,
                 "unscheduled_since": None if scheduled else created,
             }
             self.items.append(todo)
@@ -724,6 +738,7 @@ class Store:
                         ):
                             raise ValueError("cannot check off in advance")
                         _reschedule_habit(new, interval)
+                    new["updated_at"] = time.time()
                     todo.clear()
                     todo.update(new)
                     self._save()
@@ -773,6 +788,7 @@ class Store:
                             "unscheduled_since": None,
                         }
                     )
+                    new["updated_at"] = time.time()
                     todo.clear()
                     todo.update(new)
                     self._save()
@@ -848,6 +864,7 @@ class Store:
                         new["done_at"] = time.time()
                 else:
                     new["done_at"] = None
+                new["updated_at"] = time.time()
                 scheduled_after = bool(new.get("do") or new.get("due"))
                 if scheduled_after:
                     new["unscheduled_since"] = None
@@ -875,6 +892,63 @@ class Store:
                     self._save()
                     return True
         return False
+
+
+    def import_items(self, plain, mode="merge"):
+        """Import exported items (`replace` all or `merge` by id); validate atomically."""
+        if mode not in ("merge", "replace"):
+            raise ValueError("import mode must be merge or replace")
+        if not isinstance(plain, list):
+            raise ValueError("import items must be a list")
+        cleaned = []
+        seen = set()
+        for raw in plain:
+            if not isinstance(raw, dict):
+                raise ValueError("imported items must be objects")
+            text = str(raw.get("text") or "").strip()
+            if not text:
+                raise ValueError("imported item missing text")
+            tid = str(raw.get("id") or "").strip()
+            if not re.fullmatch(r"[0-9a-f]{8,}", tid):
+                tid = uuid.uuid4().hex[:12]
+            if tid in seen:
+                raise ValueError("duplicate id in import: " + tid)
+            seen.add(tid)
+            item = dict(raw)
+            item["id"] = tid
+            item["text"] = text
+            for key in ("do", "due", "start", "event_date", "end_date"):
+                if key in item:
+                    item[key] = clean_date(item[key])
+            for key in ("start_time", "end_time"):
+                if key in item:
+                    item[key] = clean_time(item[key])
+            if "kind" in item:
+                item["kind"] = clean_kind(item["kind"])
+            elif item.get("repeat_days") not in (None, ""):
+                item["kind"] = "habit"
+            if item.get("repeat_days") not in (None, ""):
+                item["repeat_days"] = clean_repeat_days(item["repeat_days"])
+            cleaned.append(item)
+        cleaned = self._normalize_all(cleaned)
+        for t in cleaned:
+            if t.get("kind") == "event" and not t.get("event_date"):
+                raise ValueError("imported event missing event_date")
+        with self.lock:
+            if mode == "replace":
+                merged = cleaned
+            else:
+                merged = list(self.items)
+                pos = {t["id"]: i for i, t in enumerate(merged)}
+                for t in cleaned:
+                    if t["id"] in pos:
+                        merged[pos[t["id"]]] = t
+                    else:
+                        pos[t["id"]] = len(merged)
+                        merged.append(t)
+            self.items = self._normalize_all(merged)
+            self._save()
+            return len(cleaned)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -952,6 +1026,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/import":
+            body = self._body()
+            try:
+                count = self.store.import_items(
+                    body.get("items"), body.get("mode", "merge")
+                )
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
+            return self._json(
+                {"imported": count, "mode": body.get("mode", "merge")}, 200
+            )
         if path == "/api/todos":
             body = self._body()
             try:

@@ -917,6 +917,63 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertGreaterEqual(items[0]["unscheduled_since"], before - 5)
 
+    def test_updated_at_set_on_create_and_update(self):
+        _, t = self.call("POST", "/api/todos", {"text": "x"})
+        self.assertGreater(t["updated_at"], 0)
+        self.assertGreaterEqual(t["updated_at"], t["created"])
+        first = t["updated_at"]
+        _, u = self.call("PATCH", "/api/todos/" + t["id"], {"text": "y"})
+        self.assertGreaterEqual(u["updated_at"], first)
+
+    def test_import_replace_and_merge(self):
+        _, a = self.call("POST", "/api/todos", {"text": "a"})
+        _, b = self.call("POST", "/api/todos", {"text": "b"})
+        payload = [
+            dict(a, text="a edited"),
+            {
+                "id": "eeeeeeeeeeee",
+                "text": "c imported",
+                "created": 1700000000,
+                "updated_at": 1700000001,
+            },
+        ]
+        status, result = self.call(
+            "POST", "/api/import", {"mode": "replace", "items": payload}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["imported"], 2)
+        _, items = self.call("GET", "/api/todos")
+        by_id = {t["id"]: t for t in items}
+        self.assertNotIn(b["id"], by_id)
+        self.assertEqual(by_id[a["id"]]["text"], "a edited")
+        self.assertEqual(by_id["eeeeeeeeeeee"]["updated_at"], 1700000001)
+
+        status, result = self.call(
+            "POST",
+            "/api/import",
+            {"mode": "merge", "items": [dict(a, text="a merged")]},
+        )
+        self.assertEqual((status, result["imported"]), (200, 1))
+        _, items = self.call("GET", "/api/todos")
+        by_id = {t["id"]: t for t in items}
+        self.assertEqual(by_id[a["id"]]["text"], "a merged")
+        self.assertIn("eeeeeeeeeeee", by_id)
+
+    def test_import_rejects_invalid_without_wiping(self):
+        _, keep = self.call("POST", "/api/todos", {"text": "keep"})
+        for body in (
+            {"mode": "replace", "items": "nope"},
+            {"mode": "replace", "items": [{"text": ""}]},
+            {
+                "mode": "replace",
+                "items": [{"text": "x", "due": "nope"}],
+            },
+            {"mode": "bogus", "items": []},
+        ):
+            self.assertEqual(self.call("POST", "/api/import", body)[0], 400)
+        _, items = self.call("GET", "/api/todos")
+        self.assertEqual([t["text"] for t in items], ["keep"])
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

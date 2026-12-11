@@ -38,6 +38,11 @@
       .head .gk-h1 {
         margin: 0;
       }
+      .head-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
       .search-row {
         display: flex;
         align-items: center;
@@ -449,6 +454,27 @@
       <div class="head">
         <div>
           <div class="gk-h1">To-do</div>
+        </div>
+        <div class="head-actions">
+          <button
+            class="gk-btn ghost xs"
+            id="export-btn"
+            type="button"
+            aria-label="Export"
+            title="Export JSON"
+          >
+            <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h7M9 9h2"/></svg><span class="sym-text">Export</span>
+          </button>
+          <button
+            class="gk-btn ghost xs"
+            id="import-btn"
+            type="button"
+            aria-label="Import"
+            title="Import JSON"
+          >
+            <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="sym-text">Import</span>
+          </button>
+          <input type="file" id="import-file" accept="application/json,.json" hidden />
         </div>
       </div>
 
@@ -1903,6 +1929,71 @@
         );
         sheet.addEventListener("touchend", function () {
           touchY = null;
+        });
+
+        // ── export / import (JSON backup, local/sync transfer format) ─────
+        $("export-btn").addEventListener("click", function () {
+          var payload = {
+            app: "guikit-todo",
+            version: 1,
+            exported_at: new Date().toISOString(),
+            items: todos,
+          };
+          var blob = new Blob([JSON.stringify(payload, null, 2)], {
+            type: "application/json",
+          });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = "guikit-todo-" + todayISO() + ".json";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () {
+            URL.revokeObjectURL(url);
+          }, 1000);
+          gk.toast("\u2713 Exported " + todos.length + " items");
+        });
+
+        var importFileEl = $("import-file");
+        $("import-btn").addEventListener("click", function () {
+          importFileEl.click();
+        });
+        importFileEl.addEventListener("change", function () {
+          var file = importFileEl.files && importFileEl.files[0];
+          importFileEl.value = "";
+          if (!file) return;
+          file
+            .text()
+            .then(function (text) {
+              var data;
+              try {
+                data = JSON.parse(text);
+              } catch (e) {
+                gk.toast("\u26a0 Not valid JSON");
+                return null;
+              }
+              var items = Array.isArray(data) ? data : data && data.items;
+              if (!Array.isArray(items)) {
+                gk.toast("\u26a0 No items found in file");
+                return null;
+              }
+              var replace = confirm(
+                "Import " +
+                  items.length +
+                  " items?\n\nOK = replace all current items\nCancel = merge (imported wins on same id)",
+              );
+              return api("POST", "/api/import", {
+                mode: replace ? "replace" : "merge",
+                items: items,
+              }).then(function (r) {
+                load();
+                gk.toast("\u2713 Imported " + r.imported + " items");
+              });
+            })
+            .catch(function (err) {
+              gk.toast((err && err.error) || "\u26a0 Could not import");
+            });
         });
 
         // ── search ────────────────────────────────────────────────────────
