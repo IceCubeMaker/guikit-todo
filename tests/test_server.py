@@ -899,6 +899,24 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertGreater(items[0]["done_at"], 0)
 
+    def test_legacy_undated_task_gets_countdown_grace_on_load(self):
+        legacy = [
+            {
+                "id": "dddddddddddd",
+                "text": "old undated",
+                "done": False,
+                "created": 1700000000,
+                "do": None,
+                "due": None,
+            }
+        ]
+        with open(self.data, "w", encoding="utf-8") as f:
+            json.dump(legacy, f)
+        before = datetime.datetime.now().timestamp()
+        items = server.Store(self.data).all()
+        self.assertEqual(len(items), 1)
+        self.assertGreaterEqual(items[0]["unscheduled_since"], before - 5)
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

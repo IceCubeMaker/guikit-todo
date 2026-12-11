@@ -857,13 +857,15 @@
             return "";
           var remaining =
             Number(t.unscheduled_since) + UNSCHEDULED_TTL - Date.now() / 1000;
-          if (remaining <= 0) return "0d";
-          var days = Math.ceil(remaining / 86400);
-          if (days >= 1) return days + "d";
+          if (remaining <= 0) return "deleted today";
+          var days = Math.round(remaining / 86400);
+          if (days >= 1)
+            return "deleted in " + days + (days === 1 ? " day" : " days");
           var hours = Math.ceil(remaining / 3600);
-          if (hours >= 1) return hours + "h";
+          if (hours >= 1)
+            return "deleted in " + hours + (hours === 1 ? " hour" : " hours");
           var mins = Math.max(1, Math.ceil(remaining / 60));
-          return mins + "m";
+          return "deleted in " + mins + (mins === 1 ? " minute" : " minutes");
         }
 
         function unscheduledLabels() {
@@ -1040,9 +1042,7 @@
         function deleteChipHTML(t) {
           var label = deletionCountdown(t);
           return label
-            ? '<span class="delete-tag" title="Deleted in ' +
-                gk.esc(label) +
-                ' (unscheduled tasks are deleted after 7 days)">' +
+            ? '<span class="delete-tag" title="Unscheduled tasks are deleted after 7 days">' +
                 icon("clock", "\u25f7") +
                 gk.esc(label) +
                 "</span>"

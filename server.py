@@ -387,10 +387,8 @@ class Store:
                 None,
                 "",
             ):
-                try:
-                    t["unscheduled_since"] = float(t.get("created") or time.time())
-                except (TypeError, ValueError):
-                    t["unscheduled_since"] = time.time()
+                # pre-countdown legacy task: start the 7-day clock at first load
+                t["unscheduled_since"] = time.time()
             else:
                 try:
                     t["unscheduled_since"] = float(t["unscheduled_since"])
@@ -431,10 +429,7 @@ class Store:
                 if t.get("do") or t.get("due"):
                     t["unscheduled_since"] = None
                 elif not t.get("unscheduled_since"):
-                    try:
-                        t["unscheduled_since"] = float(t.get("created") or time.time())
-                    except (TypeError, ValueError):
-                        t["unscheduled_since"] = time.time()
+                    t["unscheduled_since"] = time.time()
         # links must point at plain tasks (guards older/hand-edited data)
         by_id = {t["id"]: t for t in items}
         for t in items:
