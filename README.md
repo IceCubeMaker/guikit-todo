@@ -17,7 +17,8 @@ Python server that persists items to a JSON file.
   `guikit-todo-YYYY-MM-DD.json` and import it back (replace-all or merge by id), the transfer
   format for backups and future local/sync modes. Every item carries `updated_at`.
 - **Bullet-journal style (kept simple):** a plain paper list — bullet glyphs per kind
-  (• task, ○ event, ◆ habit, × finished), ruled row lines, and warm paper colours.
+  (• task, ○ event, ◆ habit, × finished) that are themselves the checkboxes
+  (tap •/◆ to check off, × to undo), ruled row lines, and warm paper colours.
   No decoration beyond that.
 - **Symbols over words:** controls and field labels use Web Awesome/Font Awesome line icons (list/calendar/bolt,
   check/clock/undo, chart, pin, …) with full text on wide screens and icon-only on narrow screens;

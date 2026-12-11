@@ -77,6 +77,38 @@
       .bullet.done-bullet {
         color: var(--gk-sub);
       }
+      .dot-check {
+        flex: 0 0 auto;
+        width: 36px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        cursor: pointer;
+        color: var(--gk-accent);
+        font-size: 24px;
+        line-height: 1;
+      }
+      .dot-check:focus-visible {
+        outline: 2px solid var(--gk-accent);
+        outline-offset: 1px;
+      }
+      .dot-check:disabled {
+        color: var(--gk-dim);
+        cursor: default;
+        opacity: 0.55;
+      }
+      .dot-check.done-dot {
+        color: var(--gk-sub);
+        font-size: 20px;
+      }
+      .dot-check.habit-dot {
+        font-size: 16px;
+      }
       .row-main {
         flex: 1;
         min-width: 0;
@@ -1209,11 +1241,11 @@
             '" data-id="' +
             t.id +
             '">' +
-            '<span class="bullet" aria-hidden="true">' +
-            (isHabit(t) ? "\u25c6" : "\u2022") +
-            '</span><wa-checkbox aria-label="Toggle done" title="' +
+            '<button type="button" class="dot-check" role="checkbox" aria-checked="false" aria-label="Toggle done" title="' +
             esc(title) +
-            '"></wa-checkbox>' +
+            '">' +
+            (isHabit(t) ? "\u25c6" : "\u2022") +
+            "</button>" +
             '<div class="row-main edit" role="button" tabindex="0" title="Edit task"><b>' +
             esc(t.text) +
             "</b>" +
@@ -1236,11 +1268,11 @@
             '<div class="row habit" data-id="' +
             t.id +
             '">' +
-            '<span class="bullet" aria-hidden="true">◆</span><wa-checkbox aria-label="Toggle done" title="' +
+            '<button type="button" class="dot-check habit-dot" role="checkbox" aria-checked="false" aria-label="Toggle done" title="' +
             esc(title) +
             '"' +
             (blocked ? " disabled" : "") +
-            '></wa-checkbox><div class="row-main edit" role="button" tabindex="0" title="Edit habit"><b>' +
+            '>◆</button><div class="row-main edit" role="button" tabindex="0" title="Edit habit"><b>' +
             esc(t.text) +
             '</b><span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
             icon("chart", "\u25a5") +
@@ -1283,16 +1315,17 @@
             '" data-depth="' +
             depth +
             '">' +
-            '<span class="bullet' +
-            (t.done ? " done-bullet" : "") +
-            '" aria-hidden="true">' +
-            (t.done ? "\u00d7" : "\u2022") +
-            '</span><wa-checkbox aria-label="Toggle done" title="' +
+            '<button type="button" class="dot-check' +
+            (t.done ? " done-dot" : "") +
+            '" role="checkbox" aria-checked="' +
+            (t.done ? "true" : "false") +
+            '" aria-label="Toggle done" title="' +
             esc(checkboxTitle) +
             '"' +
-            (t.done ? " checked" : "") +
             (blocked ? " disabled" : "") +
-            "></wa-checkbox>" +
+            ">" +
+            (t.done ? "\u00d7" : "\u2022") +
+            "</button>" +
             '<div class="row-main edit" role="button" tabindex="0" title="Edit task"><b>' +
             esc(t.text) +
             "</b>" +
@@ -2127,48 +2160,39 @@
         });
 
         // ── list interactions ─────────────────────────────────────────────
-        listEl.addEventListener("change", function (e) {
-          var row = e.target.closest(".row");
-          var cbHost = e.target.closest("wa-checkbox");
-          if (!row || !cbHost) return;
-          var id = row.dataset.id,
-            done = cbHost.checked;
-          var t = todos.filter(function (x) {
-            return x.id === id;
-          })[0];
+        function setTaskDone(t, done) {
+          if (!t) return;
           if (
             done &&
-            t &&
             (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t))
           ) {
-            cbHost.checked = false;
-            render();
             if (startBlocked(t)) {
               toast("Can't check off before " + dayLabel(t.start));
             } else if (blockedByDependency(t)) {
               var dep = dependencyOf(t);
               toast(
-                "Can't check off until “" +
+                "Can't check off until \u201c" +
                   (dep ? dep.text : "dependency") +
-                  "” is checked off",
+                  "\u201d is checked off",
               );
             } else {
               toast("Can't check off in advance");
             }
+            render();
             return;
           }
-          if (t) t.done = done;
+          t.done = done;
           render();
-          api("PATCH", "/api/todos/" + id, { done: done })
+          api("PATCH", "/api/todos/" + t.id, { done: done })
             .then(function (updated) {
-              if (t && updated) Object.assign(t, updated);
+              if (updated) Object.assign(t, updated);
               render();
             })
             .catch(function (err) {
               toast((err && err.error) || "Could not save");
               load();
             });
-        });
+        }
 
         function rescheduleTask(id, days) {
           var t = todos.filter(function (x) {
@@ -2194,6 +2218,19 @@
         }
 
         listEl.addEventListener("click", function (e) {
+          var dotBtn = e.target.closest(".dot-check");
+          if (dotBtn) {
+            if (dotBtn.disabled) return;
+            var tid2 = dotBtn.closest(".row").dataset.id;
+            var task = todos.find(function (x) {
+              return x.id === tid2;
+            });
+            setTaskDone(
+              task,
+              dotBtn.getAttribute("aria-checked") !== "true",
+            );
+            return;
+          }
           if (e.target.closest("#clear-search")) {
             clearSearch();
             searchEl.focus();
