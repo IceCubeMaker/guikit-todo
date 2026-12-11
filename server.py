@@ -144,9 +144,7 @@ def _reschedule_expired_habit(todo, today=None):
     """Roll an overdue recurring task forward to its next in-schedule occurrence."""
     if todo.get("kind") == "event":
         return False
-    if not todo.get("repeat_days") or not todo.get("auto_reschedule"):
-        return False
-    if todo.get("repeat_from_completion"):
+    if not todo.get("repeat_days"):
         return False
     if todo.get("done"):
         return False
@@ -168,10 +166,6 @@ def _reschedule_expired_habit(todo, today=None):
         return False
     steps = max(1, (delta_days + interval - 1) // interval)
     todo[key] = _add_days(scheduled_iso, steps * interval)
-    todo["habit_expired_reschedules"] = (
-        int(todo.get("habit_expired_reschedules") or 0) + steps
-    )
-    todo["habit_strength"] = habit_strength(todo)
     todo["updated_at"] = time.time()
     return True
 
@@ -191,18 +185,6 @@ def _reschedule_habit(todo, interval):
         anchor = max(anchor, today)
     todo[key] = _add_days(anchor, interval)
     todo["done"] = False
-    todo["habit_checkoffs"] = int(todo.get("habit_checkoffs") or 0) + 1
-    todo["habit_strength"] = habit_strength(todo)
-
-
-def habit_strength(todo):
-    """0-100 ratio: checkoffs vs expired reschedules (plus checkoffs); 0 if no history."""
-    checked = int(todo.get("habit_checkoffs") or 0)
-    missed = int(todo.get("habit_expired_reschedules") or 0)
-    total = checked + missed
-    if total <= 0:
-        return 0
-    return max(0, min(100, round(100 * checked / total)))
 
 
 UNSCHEDULED_TTL = 7 * 86400
@@ -439,16 +421,6 @@ class Store:
                     t["unscheduled_since"] = float(t["unscheduled_since"])
                 except (TypeError, ValueError):
                     t["unscheduled_since"] = time.time()
-            try:
-                t["habit_checkoffs"] = max(0, int(t.get("habit_checkoffs") or 0))
-            except (TypeError, ValueError):
-                t["habit_checkoffs"] = 0
-            try:
-                t["habit_expired_reschedules"] = max(
-                    0, int(t.get("habit_expired_reschedules") or 0)
-                )
-            except (TypeError, ValueError):
-                t["habit_expired_reschedules"] = 0
             if t.get("kind") in ("event", "habit") or not t.get("done"):
                 t["done_at"] = None
             elif t.get("done_at") in (None, ""):
@@ -470,7 +442,8 @@ class Store:
                 )
             except (TypeError, ValueError):
                 t["updated_at"] = time.time()
-            t["habit_strength"] = habit_strength(t)
+            for _k in ("habit_checkoffs", "habit_expired_reschedules", "habit_strength"):
+                t.pop(_k, None)
         # legacy repeating tasks migrate to habits; habits are standalone
         for t in items:
             if t.get("kind") == "task" and t.get("repeat_days"):
@@ -615,9 +588,6 @@ class Store:
                     "repeat_from_completion": bool(repeat_from_completion),
                     "auto_reschedule": bool(auto_reschedule),
                     "allow_in_advance": bool(allow_in_advance),
-                    "habit_checkoffs": 0,
-                    "habit_expired_reschedules": 0,
-                    "habit_strength": 0,
                     "done_at": None,
                     "updated_at": created,
                     "unscheduled_since": None if scheduled else created,
@@ -659,9 +629,6 @@ class Store:
                     "repeat_from_completion": False,
                     "auto_reschedule": False,
                     "allow_in_advance": False,
-                    "habit_checkoffs": 0,
-                    "habit_expired_reschedules": 0,
-                    "habit_strength": 0,
                     "done_at": None,
                     "updated_at": created,
                     "unscheduled_since": None,
@@ -699,9 +666,6 @@ class Store:
                 "repeat_from_completion": bool(repeat_from_completion),
                 "auto_reschedule": bool(auto_reschedule),
                 "allow_in_advance": bool(allow_in_advance),
-                "habit_checkoffs": 0,
-                "habit_expired_reschedules": 0,
-                "habit_strength": 0,
                 "done_at": None,
                 "updated_at": created,
                 "unscheduled_since": None if scheduled else created,
@@ -784,14 +748,6 @@ class Store:
                         fields["due"] if "due" in fields else todo.get("due")
                     )
                     allow_in_advance = _habit_bool("allow_in_advance")
-                    if old_kind == "habit":
-                        new["habit_checkoffs"] = int(todo.get("habit_checkoffs") or 0)
-                        new["habit_expired_reschedules"] = int(
-                            todo.get("habit_expired_reschedules") or 0
-                        )
-                    else:
-                        new["habit_checkoffs"] = 0
-                        new["habit_expired_reschedules"] = 0
                     new.update(
                         {
                             "kind": "habit",
@@ -808,7 +764,6 @@ class Store:
                             ),
                             "auto_reschedule": _habit_bool("auto_reschedule"),
                             "allow_in_advance": allow_in_advance,
-                            "habit_strength": habit_strength(new),
                             "unscheduled_since": (
                                 None
                                 if eff_do or eff_due
@@ -833,7 +788,6 @@ class Store:
                         if (
                             scheduled
                             and scheduled > today_iso
-                            and not allow_in_advance
                         ):
                             raise ValueError("cannot check off in advance")
                         _reschedule_habit(new, interval)
@@ -882,9 +836,6 @@ class Store:
                             "repeat_from_completion": False,
                             "auto_reschedule": False,
                             "allow_in_advance": False,
-                            "habit_checkoffs": 0,
-                            "habit_expired_reschedules": 0,
-                            "habit_strength": 0,
                             "done_at": None,
                             "plan": "",
                             "after_id": None,
@@ -959,7 +910,6 @@ class Store:
                         if (
                             scheduled
                             and scheduled > today_iso
-                            and not new.get("allow_in_advance")
                         ):
                             raise ValueError("cannot check off in advance")
                 if habit_checkoff:
@@ -973,9 +923,6 @@ class Store:
                     new["repeat_from_completion"] = False
                     new["auto_reschedule"] = False
                     new["allow_in_advance"] = False
-                    new["habit_checkoffs"] = 0
-                    new["habit_expired_reschedules"] = 0
-                    new["habit_strength"] = 0
                 if new.get("done"):
                     if not todo.get("done") or not todo.get("done_at"):
                         new["done_at"] = time.time()

@@ -62,7 +62,7 @@ Python server that persists items to a JSON file.
   dependency is checked off. Cycles, self-references, and missing targets are rejected.
 - **Good enough:** tasks/habits carry an optional *Done when* minimum outcome. The Next-step slot
   and editor offer a ◐ **Good enough** finish that counts exactly like a normal finish
-  (habit good-enough checkoffs advance and count fully toward strength); Finished shows ◐.
+  (habit good-enough checkoffs advance just like full ones); Finished shows ◐.
 - **Plan + After task:** an optional if–then plan line (“After coffee, I will …”, shown as small
   text above the title) for tasks/habits, and an *After task* ordering link — the Next-step slot
   won't offer a task until its predecessor is done, though manual checkoff isn't blocked by it.
@@ -74,28 +74,16 @@ Python server that persists items to a JSON file.
   `Today` progress bar. Multi-day events are grouped on their start date.
 - **Habits** are their own kind (`kind: "habit"`, like tasks and events): switch the sheet's type
   to **Habit**, set *Next occurrence* and *Repeat every* N days (required); checking one off
-  reschedules it to the next occurrence instead of finishing it; you can check it off in advance
-  (when allowed) and it jumps another interval; scheduled habits aren't removed when a scheduled
-  day passes. Habits can't be subtasks or dependencies. Plain tasks can't carry a repeat interval
-  (`repeat_days` on a task is rejected), but omitting `kind` with `repeat_days` implies a habit,
-  and older repeating tasks migrate to habits on load. Unscheduled habits are subject to the
-  7-day unscheduled cleanup.
-- **Can check off in advance** (habits): when off, scheduled-future checkoffs are rejected;
-  when on, checking off in advance advances another interval. (Independently, *Start* can block
-  checkoff until a date.)
-  
-  - **Habit strength `0..100`:** shown on repeating tasks; `round(100 * checkoffs /
-    (checkoffs + expired_reschedules))`, clamped `0..100`, `0` before any history. `checkoffs`
-    counts habit checkoffs; `expired_reschedules` counts expired reschedules. Specifically,
-    expired reschedules are counted only when *Schedule next interval after completion* is
-    **off**.
+  reschedules it to the next occurrence instead of finishing it. Habits always auto-reschedule
+  when their scheduled day passes (rolled forward in whole intervals to the next occurrence on
+  read — never left overdue, never auto-checked-off), and they **cannot be checked off before
+  their scheduled date**. Habits can't be subtasks or dependencies. Plain tasks can't carry a
+  repeat interval (`repeat_days` on a task is rejected), but omitting `kind` with `repeat_days`
+  implies a habit, and older repeating tasks migrate to habits on load. Unscheduled habits are
+  subject to the 7-day unscheduled cleanup.
   - *Schedule next interval after completion* (off by default): when checking off, advance from
     the currently scheduled day or today, whichever is later, instead of strictly advancing from
     the original scheduled day.
-  - *Auto-reschedule if expired* (off by default): if an unchecked habit's scheduled day passed,
-    it is automatically rolled forward in whole intervals to its next upcoming occurrence (not
-    left overdue; it is not checked off for you). Applies only when *Schedule next interval after
-    completion* is **off**.
 
 ## Run
 
@@ -126,8 +114,8 @@ deploy/              systemd unit used to host it on franz2
 | `POST` | `/api/import` | `{"mode": "replace"\|"merge", "items": [...]}` | import exported items atomically (validated like stored data) |
 
 A task is `{id, text, done, created, kind, start, do, due, expire, parent, depends_on, repeat_days,
-repeat_from_completion, auto_reschedule, allow_in_advance, unscheduled_since, habit_checkoffs,
-habit_expired_reschedules, habit_strength, event_date, end_date, start_time, end_time, location,
+repeat_from_completion, unscheduled_since,
+event_date, end_date, start_time, end_time, location,
 notes, done_at, updated_at}` (`done_at` is set when a task is checked off, cleared on uncheck;
 `updated_at` stamps every create/edit — the merge key for future local/sync modes); `kind` is `task` (default), `event`, or `habit` (habits require `repeat_days`, scheduled on
 `due` else `do`); `start`/`do`/`due`/`event_date`/`end_date` are
@@ -137,11 +125,10 @@ scheduled day has passed; `parent` (`null` or a task id) makes it a subtask; `de
 (`null` or a task id) blocks checking it off until that task is checked off;
 `repeat_days` (`null` or positive integer) makes it a repeating habit scheduled on `due` else `do`,
 `repeat_from_completion` / `auto_reschedule` (both default `false`) tune rescheduling,
-`habit_checkoffs` / `habit_expired_reschedules` count history, `habit_strength` (0-100) is derived. 
 Self-references, missing targets, and cycles are rejected; `done` can't become `true` while the
-dependency isn't checked. Expired tasks are pruned when the list is read; expired habits are only
-auto-rescheduled when `auto_reschedule` is on **and** `repeat_from_completion` is off, and are not
-checked off automatically.
+dependency isn't checked. Expired tasks are pruned when the list is read; expired habits are
+always auto-rescheduled on read (rolled forward to their next occurrence) and are not checked
+off automatically; habits cannot be checked off before their scheduled date.
 
 ## Theme
 

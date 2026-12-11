@@ -511,10 +511,6 @@
       #list .row.next-step .row-main b {
         color: var(--gk-accent);
       }
-      #list .row .skip-next {
-        flex: 0 0 auto;
-        margin-left: 4px;
-      }
       .next-empty {
         padding: 10px 12px;
         color: var(--gk-sub);
@@ -834,9 +830,7 @@
                 step="1"
                 placeholder="Days"></wa-input><small>Days (required for habits)</small></label
             >
-            <wa-checkbox class="expire" id="task-allow-in-advance"><span class="field-label"><wa-icon name="chevron-right"></wa-icon><span class="sym-text">Can check off in advance</span></span></wa-checkbox>
             <wa-checkbox class="expire" id="task-repeat-from-completion"><span class="field-label"><wa-icon name="calendar"></wa-icon><span class="sym-text">Schedule next interval after completion</span></span></wa-checkbox>
-            <wa-checkbox class="expire" id="task-auto-reschedule"><span class="field-label"><wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Auto-reschedule if expired</span></span></wa-checkbox>
             <small class="sym-helper">Checking off a habit schedules its next occurrence instead of finishing it.</small>
           </div>
           <div class="sheet-actions">
@@ -870,8 +864,6 @@
           expireEl = $("task-expire"),
           repeatEl = $("task-repeat"),
           repeatFromCompletionEl = $("task-repeat-from-completion"),
-          allowInAdvanceEl = $("task-allow-in-advance"),
-          autoRescheduleEl = $("task-auto-reschedule"),
           kindTaskBtn = $("kind-task"),
           kindEventBtn = $("kind-event"),
           kindHabitBtn = $("kind-habit"),
@@ -1165,27 +1157,14 @@
         }
 
         function inAdvanceBlocked(t) {
-          if (!isHabit(t) || t.allow_in_advance) return false;
+          if (!isHabit(t)) return false;
           var scheduled = parseDate(itemDate(t));
           return !!scheduled && scheduled > today();
         }
 
-        function habitStrength(t) {
-          if (typeof t.habit_strength === "number") return t.habit_strength;
-          var checked = Number(t.habit_checkoffs) || 0;
-          var missed = Number(t.habit_expired_reschedules) || 0;
-          var total = checked + missed;
-          if (!total) return 0;
-          return Math.max(
-            0,
-            Math.min(100, Math.round((100 * checked) / total)),
-          );
-        }
-
         function needsAutoReschedule(t) {
           if (isEvent(t)) return false;
-          if (!t.repeat_days || !t.auto_reschedule || t.done) return false;
-          if (t.repeat_from_completion) return false;
+          if (!isHabit(t) || t.done) return false;
           var d = parseDate(itemDate(t));
           return d ? d < today() : false;
         }
@@ -1270,8 +1249,6 @@
           );
         }
 
-        var skippedNext = {};
-
         function depthOf(t) {
           var d = 0,
             cur = t,
@@ -1310,7 +1287,7 @@
 
         function nextCandidate() {
           var pool = visibleTodos.filter(function (t) {
-            return actionableNow(t) && !skippedNext[t.id];
+            return actionableNow(t);
           });
           pool.sort(function (a, b) {
             var rank = nextRank(a) - nextRank(b);
@@ -1419,12 +1396,6 @@
           var chips = "";
           if (when)
             chips += '<span class="habit-tag">' + esc(when) + "</span>";
-          if (isHabit(t))
-            chips +=
-              '<span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
-              icon("chart", "\u25a5") +
-              habitStrength(t) +
-              "</span>";
           chips += deleteChipHTML(t);
           if (t.done_when)
             chips +=
@@ -1453,9 +1424,6 @@
             '<wa-button class="good-enough-next" type="button" appearance="plain" variant="neutral" size="s" aria-label="Good enough" title="Good enough">' +
             icon("half", "\u25d0") +
             "</wa-button>" +
-            '<wa-button class="skip-next" type="button" appearance="plain" variant="neutral" size="s" aria-label="Skip for now" title="Skip for now">' +
-            icon("forward", "\u203a") +
-            "</wa-button>" +
             "</div>"
           );
         }
@@ -1475,10 +1443,7 @@
             planNoteHTML(t) +
             '<b>' +
             esc(t.text) +
-            '</b><span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
-            icon("chart", "\u25a5") +
-            habitStrength(t) +
-            "</span>" +
+            "</b>" +
             deleteChipHTML(t) +
             "</div>" +
             "</div>"
@@ -1541,12 +1506,6 @@
             '<b>' +
             esc(t.text) +
             "</b>" +
-            (t.repeat_days
-              ? ' <span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
-                icon("chart", "\u25a5") +
-                habitStrength(t) +
-                "</span>"
-              : "") +
             (afterTask
               ? '<span class="habit-tag" title="After task: ' +
                 esc(afterTask.text) +
@@ -2145,8 +2104,6 @@
           repeatFromCompletionEl.checked = t
             ? t.repeat_from_completion === true
             : false;
-          autoRescheduleEl.checked = t ? t.auto_reschedule === true : false;
-          allowInAdvanceEl.checked = t ? t.allow_in_advance === true : false;
           setSubmitLabel(t);
 
           var selfId = t ? t.id : null;
@@ -2229,8 +2186,6 @@
                   due: null,
                   repeat_days: Number(repeatEl.value),
                   repeat_from_completion: repeatFromCompletionEl.checked,
-                  auto_reschedule: autoRescheduleEl.checked,
-                  allow_in_advance: allowInAdvanceEl.checked,
                   plan: planEl.value.trim(),
                   done_when: doneWhenEl.value.trim(),
                 }
@@ -2686,12 +2641,6 @@
           if (e.target.closest("#clear-search")) {
             clearSearch();
             searchEl.focus();
-            return;
-          }
-          var skipBtn = e.target.closest(".skip-next");
-          if (skipBtn) {
-            skippedNext[skipBtn.closest(".row").dataset.id] = true;
-            render();
             return;
           }
           var rescheduleBtn = e.target.closest(".reschedule");
