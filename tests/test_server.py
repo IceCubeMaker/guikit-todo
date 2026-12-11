@@ -994,6 +994,92 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(r.status, 200)
             self.assertTrue(r.headers.get_content_type() == "image/png")
 
+    def test_plan_and_after_task(self):
+        today = datetime.date.today().isoformat()
+        _, first = self.call("POST", "/api/todos", {"text": "first", "do": today})
+        status, second = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "second",
+                "do": today,
+                "plan": "After coffee, I will open the doc",
+                "after_id": first["id"],
+            },
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(second["plan"], "After coffee, I will open the doc")
+        self.assertEqual(second["after_id"], first["id"])
+
+        # after is ordering only: checkoff is not blocked by it
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + second["id"], {"done": True})[0], 200
+        )
+        self.call("PATCH", "/api/todos/" + second["id"], {"done": False})
+
+        # update plan / clear after
+        _, updated = self.call(
+            "PATCH",
+            "/api/todos/" + second["id"],
+            {"plan": "  If it rains, then  ", "after_id": None},
+        )
+        self.assertEqual(updated["plan"], "If it rains, then")
+        self.assertIsNone(updated["after_id"])
+
+        # validation: missing, self, cycle, event/habit targets
+        _, ev = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "event", "kind": "event", "event_date": today},
+        )
+        _, hab = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "habit", "kind": "habit", "do": today, "repeat_days": 1},
+        )
+        self.assertEqual(
+            self.call("POST", "/api/todos", {"text": "x", "after_id": "missing"})[0],
+            400,
+        )
+        self.assertEqual(
+            self.call(
+                "PATCH", "/api/todos/" + second["id"], {"after_id": second["id"]}
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + second["id"], {"after_id": ev["id"]})[0],
+            400,
+        )
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + second["id"], {"after_id": hab["id"]})[
+                0
+            ],
+            400,
+        )
+        # cycle: first after second, second (transitively) after first
+        self.call("PATCH", "/api/todos/" + second["id"], {"after_id": first["id"]})
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + first["id"], {"after_id": second["id"]})[
+                0
+            ],
+            400,
+        )
+        # events/habits cannot carry after_id
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {
+                    "text": "ev2",
+                    "kind": "event",
+                    "event_date": today,
+                    "after_id": first["id"],
+                },
+            )[0],
+            400,
+        )
+
     def test_persists_to_disk(self):
         self.call("POST", "/api/todos", {"text": "persisted"})
         with open(self.data, encoding="utf-8") as f:

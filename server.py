@@ -273,6 +273,21 @@ def _link(items, tid, field, value, relation_key, label):
     return value
 
 
+def _after_link(items, tid, value):
+    """Validate an `after_id` ordering reference to another plain task."""
+    value = _ref(value)
+    if value is None:
+        return None
+    if tid is not None and value == tid:
+        raise ValueError("task cannot be after itself")
+    target = next((t for t in items if t["id"] == value), None)
+    if target is None or target.get("kind") in ("event", "habit"):
+        raise ValueError("no such predecessor task")
+    if tid is not None and value in _descendants(items, tid, "after_id"):
+        raise ValueError("cannot be after a task that would create a cycle")
+    return value
+
+
 def _check_dependency(items, depends_on):
     """Raise ValueError if `depends_on` points at an unchecked task."""
     if not depends_on:
@@ -343,6 +358,9 @@ class Store:
                     t[key] = None
                 elif t[key] not in ids:
                     t[key] = None
+            if t.get("after_id") in (None, "") or t.get("after_id") not in ids:
+                t["after_id"] = None
+            t["plan"] = clean_text_field(t.get("plan"), 280)
             if "repeat_days" not in t:
                 t["repeat_days"] = None
             else:
@@ -383,6 +401,9 @@ class Store:
                     t[_key] = clean_time(t.get(_key))
                 except ValueError:
                     t[_key] = None
+            if t.get("kind") == "event":
+                t["plan"] = ""
+                t["after_id"] = None
             t["location"] = clean_text_field(t.get("location"), 200)
             t["notes"] = clean_text_field(t.get("notes"), 2000)
             if t.get("kind") == "event":
@@ -438,6 +459,7 @@ class Store:
                 t.update(empty_event_fields())
                 t["parent"] = None
                 t["depends_on"] = None
+                t["after_id"] = None
                 if t.get("do") or t.get("due"):
                     t["unscheduled_since"] = None
                 elif not t.get("unscheduled_since"):
@@ -445,7 +467,7 @@ class Store:
         # links must point at plain tasks (guards older/hand-edited data)
         by_id = {t["id"]: t for t in items}
         for t in items:
-            for key in ("parent", "depends_on"):
+            for key in ("parent", "depends_on", "after_id"):
                 target = by_id.get(t.get(key) or "")
                 if target is not None and target.get("kind") in ("event", "habit"):
                     t[key] = None
@@ -523,6 +545,8 @@ class Store:
         end_time=None,
         location="",
         notes="",
+        plan="",
+        after_id=None,
     ):
         text = (text or "").strip()
         if not text:
@@ -535,8 +559,14 @@ class Store:
             if kind == "task" and repeat_days not in (None, ""):
                 raise ValueError("repeating items are habits: use kind=habit")
             if kind == "habit":
-                if parent not in (None, "") or depends_on not in (None, ""):
-                    raise ValueError("habits cannot be a subtask or depend on a task")
+                if (
+                    parent not in (None, "")
+                    or depends_on not in (None, "")
+                    or after_id not in (None, "")
+                ):
+                    raise ValueError(
+                        "habits cannot be a subtask, depend on a task, or be after a task"
+                    )
                 interval = clean_repeat_days(repeat_days)
                 if not interval:
                     raise ValueError("habits require repeat_days")
@@ -568,12 +598,20 @@ class Store:
                     "updated_at": created,
                     "unscheduled_since": None if scheduled else created,
                 }
+                todo["plan"] = clean_text_field(plan, 280)
+                todo["after_id"] = None
                 self.items.append(todo)
                 self._save()
                 return todo
             if kind == "event":
-                if parent not in (None, "") or depends_on not in (None, ""):
-                    raise ValueError("events cannot be a subtask or depend on a task")
+                if (
+                    parent not in (None, "")
+                    or depends_on not in (None, "")
+                    or after_id not in (None, "")
+                ):
+                    raise ValueError(
+                        "events cannot be a subtask, depend on a task, or be after a task"
+                    )
                 ev = clean_event_fields(
                     event_date, end_date, start_time, end_time, location, notes
                 )
@@ -602,6 +640,8 @@ class Store:
                     "updated_at": created,
                     "unscheduled_since": None,
                 }
+                todo["plan"] = ""
+                todo["after_id"] = None
                 self.items.append(todo)
                 self._save()
                 return todo
@@ -609,6 +649,7 @@ class Store:
             depends_on = _link(
                 self.items, None, "depends_on", depends_on, "depends_on", "depend on"
             )
+            after_id = _after_link(self.items, None, after_id)
             created = time.time()
             clean_do = clean_date(do)
             clean_due = clean_date(due)
@@ -637,6 +678,8 @@ class Store:
                 "updated_at": created,
                 "unscheduled_since": None if scheduled else created,
             }
+            todo["plan"] = clean_text_field(plan, 280)
+            todo["after_id"] = after_id
             self.items.append(todo)
             self._save()
             return todo
@@ -665,11 +708,13 @@ class Store:
                 ) not in (None, ""):
                     raise ValueError("repeating items are habits: use kind=habit")
                 if kind_new == "habit":
-                    if fields.get("parent") not in (None, "") or fields.get(
-                        "depends_on"
-                    ) not in (None, ""):
+                    if (
+                        fields.get("parent") not in (None, "")
+                        or fields.get("depends_on") not in (None, "")
+                        or fields.get("after_id") not in (None, "")
+                    ):
                         raise ValueError(
-                            "habits cannot be a subtask or depend on a task"
+                            "habits cannot be a subtask, depend on a task, or be after a task"
                         )
 
                     def _habit_bool(key):
@@ -684,6 +729,12 @@ class Store:
                     )
                     if not interval:
                         raise ValueError("habits require repeat_days")
+                    eff_plan = clean_text_field(
+                        fields["plan"]
+                        if "plan" in fields
+                        else (todo.get("plan") if old_kind == "habit" else ""),
+                        280,
+                    )
                     eff_do = clean_date(
                         fields["do"] if "do" in fields else todo.get("do")
                     )
@@ -728,6 +779,8 @@ class Store:
                             ),
                             "done": False,
                             "done_at": None,
+                            "plan": eff_plan,
+                            "after_id": None,
                         }
                     )
                     if fields.get("done"):
@@ -748,11 +801,13 @@ class Store:
                 if kind_new == "event":
                     if fields.get("done"):
                         raise ValueError("events cannot be checked off")
-                    if fields.get("parent") not in (None, "") or fields.get(
-                        "depends_on"
-                    ) not in (None, ""):
+                    if (
+                        fields.get("parent") not in (None, "")
+                        or fields.get("depends_on") not in (None, "")
+                        or fields.get("after_id") not in (None, "")
+                    ):
                         raise ValueError(
-                            "events cannot be a subtask or depend on a task"
+                            "events cannot be a subtask, depend on a task, or be after a task"
                         )
 
                     def _ev(key, default=None):
@@ -787,6 +842,8 @@ class Store:
                             "habit_expired_reschedules": 0,
                             "habit_strength": 0,
                             "done_at": None,
+                            "plan": "",
+                            "after_id": None,
                             "unscheduled_since": None,
                         }
                     )
@@ -833,6 +890,12 @@ class Store:
                         "depends_on",
                         "depend on",
                     )
+                if "after_id" in fields:
+                    new["after_id"] = _after_link(
+                        self.items, tid, fields["after_id"]
+                    )
+                if "plan" in fields:
+                    new["plan"] = clean_text_field(fields["plan"], 280)
                 repeat_days = int(new.get("repeat_days") or 0)
                 habit_checkoff = checkoff_requested and repeat_days > 0
                 if new.get("done") or habit_checkoff:
@@ -1048,6 +1111,8 @@ class Handler(BaseHTTPRequestHandler):
                     end_time=body.get("end_time"),
                     location=body.get("location"),
                     notes=body.get("notes"),
+                    plan=body.get("plan"),
+                    after_id=body.get("after_id"),
                 )
             except ValueError as exc:
                 return self._json({"error": str(exc)}, 400)

@@ -58,6 +58,9 @@ Python server that persists items to a JSON file.
   under their parent. Unlimited nesting; deleting a parent promotes its subtasks. (No dragging.)
 - **Dependencies:** pick another task under *Depends on*; a task can't be checked off until its
   dependency is checked off. Cycles, self-references, and missing targets are rejected.
+- **Plan + After task:** an optional if–then plan line (“After coffee, I will …”, shown as small
+  text above the title) for tasks/habits, and an *After task* ordering link — the Next-step slot
+  won't offer a task until its predecessor is done, though manual checkoff isn't blocked by it.
 - **Events:** switch the sheet's type to **Event** (or `kind: "event"`) for things that happen at
   a time rather than things to do: required date, optional end date, start/end times, location,
   and notes. Events have no checkbox and can't be checked off; they never expire and aren't

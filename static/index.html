@@ -79,6 +79,13 @@
         border-bottom: 1px solid rgba(38, 50, 74, 0.15);
         border-radius: 2px;
       }
+      .plan-note {
+        flex-basis: 100%;
+        color: var(--gk-sub);
+        font-size: calc(13px * var(--gk-font-k, 1));
+        font-style: italic;
+        line-height: 1.35;
+      }
       .bullet {
         flex: 0 0 auto;
         width: 36px;
@@ -432,14 +439,16 @@
 
       #task-fields,
       #event-fields,
-      #habit-fields {
+      #habit-fields,
+      #plan-field {
         display: flex;
         flex-direction: column;
         gap: 10px;
       }
       #task-fields[hidden],
       #event-fields[hidden],
-      #habit-fields[hidden] {
+      #habit-fields[hidden],
+      #plan-field[hidden] {
         display: none;
       }
       .field-label {
@@ -773,7 +782,14 @@
             <label class="dfield"
               ><span class="field-label"><wa-icon name="square"></wa-icon><span class="sym-text">Depends on</span></span><span class="task-picker" id="task-dependency"></span
             ></label>
+            <label class="dfield"
+              ><span class="field-label"><wa-icon name="chevron-right"></wa-icon><span class="sym-text">After task</span></span><span class="task-picker" id="task-after"></span
+            ></label>
             <wa-checkbox class="expire" id="task-expire"><span class="field-label"><wa-icon name="clock"></wa-icon><span class="sym-text">Disappear when overdue</span></span></wa-checkbox>
+          </div>
+          <div id="plan-field">
+            <label class="dfield"
+              ><span class="field-label"><wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Plan</span></span><wa-input class="field" id="task-plan" type="text" placeholder="After coffee, I will…"></wa-input></label>
           </div>
           <div id="event-fields" hidden>
             <div class="editgrid">
@@ -858,6 +874,8 @@
           taskFieldsEl = $("task-fields"),
           eventFieldsEl = $("event-fields"),
           habitFieldsEl = $("habit-fields"),
+          planFieldEl = $("plan-field"),
+          planEl = $("task-plan"),
           habitDateEl = $("task-habit-date"),
           eventDateEl = $("task-event-date"),
           eventEndDateEl = $("task-event-end-date"),
@@ -1250,6 +1268,12 @@
         function actionableNow(t) {
           if (isEvent(t) || t.done) return false;
           if (startBlocked(t) || blockedByDependency(t)) return false;
+          if (t.after_id) {
+            var predecessor = todos.find(function (x) {
+              return x.id === t.after_id;
+            });
+            if (predecessor && !predecessor.done) return false;
+          }
           if (isHabit(t)) return !inAdvanceBlocked(t);
           var d = dayDelta(itemDate(t));
           return d === null || d <= 0;
@@ -1350,6 +1374,12 @@
           );
         }
 
+        function planNoteHTML(t) {
+          return t.plan
+            ? '<span class="plan-note">' + esc(t.plan) + "</span>"
+            : "";
+        }
+
         function deleteChipHTML(t) {
           var label = deletionCountdown(t);
           return label
@@ -1387,7 +1417,9 @@
             '">' +
             (isHabit(t) ? "\u25c6" : "\u2022") +
             "</button>" +
-            '<div class="row-main edit" role="button" tabindex="0" title="Edit task"><b>' +
+            '<div class="row-main edit" role="button" tabindex="0" title="Edit task">' +
+            planNoteHTML(t) +
+            '<b>' +
             esc(t.text) +
             "</b>" +
             chips +
@@ -1413,7 +1445,9 @@
             esc(title) +
             '"' +
             (blocked ? " disabled" : "") +
-            '>◆</button><div class="row-main edit" role="button" tabindex="0" title="Edit habit"><b>' +
+            '>◆</button><div class="row-main edit" role="button" tabindex="0" title="Edit habit">' +
+            planNoteHTML(t) +
+            '<b>' +
             esc(t.text) +
             '</b><span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
             icon("chart", "\u25a5") +
@@ -1435,6 +1469,11 @@
           var blocked =
             !t.done &&
             (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t));
+          var afterTask = t.after_id
+            ? todos.find(function (x) {
+                return x.id === t.after_id;
+              }) || null
+            : null;
           var checkboxTitle = !blocked
             ? "Toggle done"
             : startBlocked(t)
@@ -1467,13 +1506,23 @@
             ">" +
             (t.done ? "\u00d7" : "\u2022") +
             "</button>" +
-            '<div class="row-main edit" role="button" tabindex="0" title="Edit task"><b>' +
+            '<div class="row-main edit" role="button" tabindex="0" title="Edit task">' +
+            planNoteHTML(t) +
+            '<b>' +
             esc(t.text) +
             "</b>" +
             (t.repeat_days
               ? ' <span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
                 icon("chart", "\u25a5") +
                 habitStrength(t) +
+                "</span>"
+              : "") +
+            (afterTask
+              ? '<span class="habit-tag" title="After task: ' +
+                esc(afterTask.text) +
+                '">' +
+                icon("forward", "\u203a") +
+                esc(afterTask.text) +
                 "</span>"
               : "") +
             deleteChipHTML(t) +
@@ -1821,6 +1870,7 @@
           taskFieldsEl.hidden = composerKind !== "task";
           eventFieldsEl.hidden = composerKind !== "event";
           habitFieldsEl.hidden = composerKind !== "habit";
+          planFieldEl.hidden = composerKind === "event";
           textEl.placeholder =
             composerKind === "event"
               ? "+ Event"
@@ -2020,6 +2070,10 @@
           placeholder: "Search tasks…",
           label: "Subtask of",
         });
+        var afterPicker = new TaskPicker("task-after", {
+          placeholder: "Search tasks…",
+          label: "After task",
+        });
         var dependencyPicker = new TaskPicker("task-dependency", {
           placeholder: "Search tasks…",
           label: "Depends on",
@@ -2082,6 +2136,15 @@
             depBlocked,
             t && t.depends_on ? t.depends_on : "",
           );
+          planEl.value = (t && t.plan) || "";
+          var afterBlocked = selfId ? reachable(selfId, "after_id") : {};
+          afterPicker.setContext(
+            todos.filter(function (x) {
+              return !isEvent(x) && !isHabit(x);
+            }),
+            afterBlocked,
+            t && t.after_id ? t.after_id : "",
+          );
         }
 
         function openEdit(t) {
@@ -2136,6 +2199,7 @@
                   repeat_from_completion: repeatFromCompletionEl.checked,
                   auto_reschedule: autoRescheduleEl.checked,
                   allow_in_advance: allowInAdvanceEl.checked,
+                  plan: planEl.value.trim(),
                 }
               : composerKind === "event"
               ? {
@@ -2157,6 +2221,8 @@
                   expire: expireEl.checked,
                   parent: parentPicker.value || null,
                   depends_on: dependencyPicker.value || null,
+                  plan: planEl.value.trim(),
+                  after_id: afterPicker.value || null,
                 };
           if (editingId) {
             var id = editingId;
