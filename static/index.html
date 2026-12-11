@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="wa-dark wa-theme-default wa-palette-default wa-brand-pink wa-neutral-gray wa-success-green wa-warning-yellow wa-danger-red">
+<html lang="en" class="wa-theme-default wa-palette-default wa-brand-pink wa-neutral-gray wa-success-green wa-warning-yellow wa-danger-red">
   <head>
     <meta charset="utf-8" />
     <title>To-do</title>
@@ -16,34 +16,47 @@
       type="module"
       src="https://ka-f.webawesome.com/webawesome@3.16.0/webawesome.loader.js"
     ></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
     <style>
       :root {
-        --gk-bg: var(--wa-color-surface-default);
-        --gk-panel: var(--wa-color-surface-raised);
-        --gk-fg: var(--wa-color-text-normal);
-        --gk-sub: var(--wa-color-text-quiet);
-        --gk-dim: var(--wa-color-text-quiet);
-        --gk-border: var(--wa-color-surface-border);
-        --gk-accent: var(--wa-color-brand);
-        --gk-accent2: var(--wa-color-cyan);
-        --gk-warn: var(--wa-color-warning);
+        --paper: #fffdf4;
+        --desk: #e7ddc4;
+        --ink: #26324a;
+        --gk-bg: var(--desk);
+        --gk-panel: var(--paper);
+        --gk-fg: var(--ink);
+        --gk-sub: #6f6a58;
+        --gk-dim: #8a8570;
+        --gk-border: #ddd2b8;
+        --gk-accent: #cf4d6d;
+        --gk-accent2: #1f8a9e;
+        --gk-warn: #b7791f;
         --gk-font-k: 1;
         --card-radius: 12px;
       }
       .h1 {
-        font-size: calc(26px * var(--gk-font-k, 1));
+        font-family: "Caveat", cursive;
+        font-size: calc(44px * var(--gk-font-k, 1));
         font-weight: 700;
-        line-height: 1.2;
+        line-height: 1;
+        color: var(--ink);
+        text-decoration: underline wavy var(--gk-accent) 2px;
+        text-underline-offset: 7px;
       }
       .caption {
         color: var(--gk-dim);
         font-size: calc(13px * var(--gk-font-k, 1));
       }
       .card {
-        background: var(--gk-panel);
-        border: 1px solid var(--gk-border);
-        border-radius: var(--card-radius, 12px);
-        padding: 6px;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        padding: 0;
       }
       .stack {
         display: flex;
@@ -53,10 +66,25 @@
       .row {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 8px 10px;
-        border-radius: 10px;
-        border: 1px solid transparent;
+        gap: 9px;
+        padding: 9px 6px;
+        border: 0;
+        border-bottom: 1px solid rgba(38, 50, 74, 0.15);
+        border-radius: 2px;
+      }
+      .bullet {
+        flex: 0 0 auto;
+        width: 16px;
+        text-align: center;
+        font-size: 19px;
+        line-height: 1;
+        color: var(--gk-accent);
+      }
+      .bullet.event-bullet {
+        color: var(--gk-accent2);
+      }
+      .bullet.done-bullet {
+        color: var(--gk-sub);
       }
       .row-main {
         flex: 1;
@@ -74,11 +102,13 @@
         color: var(--gk-sub);
       }
       .group-title {
-        font-size: calc(12.5px * var(--gk-font-k, 1));
+        font-family: "Caveat", cursive;
+        font-size: calc(28px * var(--gk-font-k, 1));
         font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--gk-sub);
+        line-height: 1.15;
+        color: var(--ink);
+        text-decoration: underline wavy rgba(207, 77, 109, 0.65) 1.5px;
+        text-underline-offset: 5px;
       }
       #toasts {
         position: fixed;
@@ -97,13 +127,16 @@
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
-        background: var(--gk-bg);
+        background-color: var(--desk);
+        background-image: radial-gradient(#c9bb96 1.1px, transparent 1.3px);
+        background-size: 22px 22px;
         color: var(--gk-fg);
         font:
           calc(15px * var(--gk-font-k, 1)) / 1.5 system-ui,
           sans-serif;
       }
       .wrap {
+        box-sizing: border-box;
         flex: 1;
         width: 100%;
         max-width: 680px;
@@ -111,6 +144,44 @@
         display: flex;
         flex-direction: column;
         gap: 16px;
+        position: relative;
+        background-color: var(--paper);
+        background-image: repeating-linear-gradient(
+          transparent 0 27px,
+          rgba(38, 50, 74, 0.09) 27px 28px
+        );
+        border-radius: 6px 14px 8px 16px;
+        box-shadow:
+          0 12px 32px rgba(74, 60, 35, 0.28),
+          0 2px 0 rgba(74, 60, 35, 0.1);
+        padding: 20px 18px 20px 48px;
+      }
+      .wrap::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 36px;
+        width: 2px;
+        background: rgba(207, 77, 109, 0.45);
+        pointer-events: none;
+      }
+      .wrap::after {
+        content: "";
+        position: absolute;
+        top: 16px;
+        bottom: 16px;
+        left: 10px;
+        width: 14px;
+        background-image: radial-gradient(
+          circle at 7px 7px,
+          var(--desk) 5px,
+          rgba(74, 60, 35, 0.4) 6px,
+          transparent 7.5px
+        );
+        background-size: 14px 96px;
+        background-repeat: repeat-y;
+        pointer-events: none;
       }
       .head {
         display: flex;
@@ -154,7 +225,9 @@
         margin: 0 4px 6px;
       }
       .gcount {
-        color: var(--gk-dim);
+        font-family: "Caveat", cursive;
+        font-size: calc(20px * var(--gk-font-k, 1));
+        color: var(--gk-sub);
         font-variant-numeric: tabular-nums;
       }
       #list .row .del {
@@ -194,18 +267,18 @@
         }
       }
       #list .row.due-today {
-        border-color: var(--gk-accent);
-        background: color-mix(in srgb, var(--gk-accent) 8%, transparent);
+        border-bottom-color: rgba(38, 50, 74, 0.3);
+        background: linear-gradient(transparent 58%, rgba(255, 213, 79, 0.5) 58%);
       }
       #list .row.due-today .row-main b {
-        color: var(--gk-accent);
+        color: var(--ink);
       }
       #list .row.due-today.done .row-main b {
         color: var(--gk-sub);
       }
       #list .row.done .row-main b {
         color: var(--gk-sub);
-        text-decoration: line-through;
+        text-decoration: line-through wavy rgba(207, 77, 109, 0.75) 1.5px;
       }
       .row-main.edit {
         cursor: pointer;
@@ -216,10 +289,9 @@
         border-radius: 6px;
       }
       .subtasks {
-        margin-left: 22px;
-        padding-left: 10px;
-        border-left: 2px solid
-          color-mix(in srgb, var(--gk-border) 70%, transparent);
+        margin-left: 30px;
+        padding-left: 12px;
+        border-left: 2px dotted rgba(38, 50, 74, 0.35);
       }
       .task-picker {
         position: relative;
@@ -291,17 +363,12 @@
         display: inline-block;
         margin-left: 6px;
         padding: 1px 7px;
-        border-radius: 99px;
+        border-radius: 255px 15px 225px 15px/15px 225px 15px 255px;
         background: color-mix(in srgb, var(--gk-accent2) 14%, transparent);
         color: var(--gk-fg);
-        font-size: 11px;
+        font-family: "Caveat", cursive;
+        font-size: 16px;
         vertical-align: 1px;
-      }
-      #list .row.event {
-        border-left: 3px solid var(--gk-accent2);
-      }
-      #list .row.habit {
-        border-left: 3px solid var(--gk-accent);
       }
       #list .row-main {
         align-items: flex-start;
@@ -310,31 +377,51 @@
         display: inline-block;
         margin-left: 6px;
         padding: 1px 7px;
-        border-radius: 99px;
+        border-radius: 255px 15px 225px 15px/15px 225px 15px 255px;
         background: color-mix(in srgb, var(--gk-accent) 14%, transparent);
         color: var(--gk-dim);
-        font-size: 11px;
+        font-family: "Caveat", cursive;
+        font-size: 16px;
         vertical-align: 1px;
       }
       .delete-tag {
         display: inline-block;
         margin-left: 6px;
         padding: 1px 7px;
-        border-radius: 99px;
+        border-radius: 255px 15px 225px 15px/15px 225px 15px 255px;
         background: color-mix(in srgb, var(--gk-warn) 16%, transparent);
         color: var(--gk-fg);
-        font-size: 11px;
+        font-family: "Caveat", cursive;
+        font-size: 16px;
         vertical-align: 1px;
       }
       .next-slot .group-title {
         color: var(--gk-accent);
       }
       #list .row.next-step {
-        border-color: var(--gk-accent);
-        background: color-mix(in srgb, var(--gk-accent) 10%, transparent);
+        position: relative;
+        background: #ffef9f;
+        border: 1px solid #e3cf72;
+        border-radius: 3px 10px 4px 12px;
+        box-shadow: 2px 3px 0 rgba(74, 60, 35, 0.22);
+        transform: rotate(-0.4deg);
+        padding: 10px 12px;
+        margin-top: 10px;
+      }
+      #list .row.next-step::before {
+        content: "";
+        position: absolute;
+        top: -9px;
+        left: 14px;
+        width: 84px;
+        height: 20px;
+        transform: rotate(-2deg);
+        background: rgba(207, 77, 109, 0.35);
+        box-shadow: 0 1px 2px rgba(74, 60, 35, 0.18);
+        pointer-events: none;
       }
       #list .row.next-step .row-main b {
-        color: var(--gk-accent);
+        color: var(--ink);
       }
       #list .row .skip-next {
         flex: 0 0 auto;
@@ -393,8 +480,12 @@
         display: flex;
         flex-direction: column;
         padding: 6px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-        background: var(--gk-panel);
-        border: 1px solid color-mix(in srgb, var(--gk-border) 70%, transparent);
+        background-color: var(--paper);
+        background-image: repeating-linear-gradient(
+          transparent 0 27px,
+          rgba(38, 50, 74, 0.08) 27px 28px
+        );
+        border: 1px dashed rgba(38, 50, 74, 0.4);
         border-bottom: 0;
         border-radius: var(--card-radius, 20px) var(--card-radius, 20px) 0
           0;
@@ -415,11 +506,13 @@
       .grabber::after {
         content: "";
         display: block;
-        width: 44px;
-        height: 4px;
+        width: 110px;
+        height: 18px;
         margin: 0 auto;
-        border-radius: 99px;
-        background: color-mix(in srgb, var(--gk-fg) 28%, transparent);
+        border-radius: 2px;
+        background: rgba(255, 213, 79, 0.65);
+        box-shadow: 0 1px 2px rgba(74, 60, 35, 0.25);
+        transform: rotate(-1.5deg);
       }
       .sheet-close {
         position: absolute;
@@ -521,6 +614,9 @@
         }
         .sheet-inner {
           padding-inline: 14px;
+        }
+        .wrap {
+          padding: 16px 12px 16px 42px;
         }
       }
     </style>
@@ -1142,7 +1238,7 @@
             '<div class="row event" data-id="' +
             t.id +
             '">' +
-            '<div class="row-main edit" role="button" tabindex="0" title="Edit event"><b>' +
+            '<span class="bullet event-bullet" aria-hidden="true">○</span><div class="row-main edit" role="button" tabindex="0" title="Edit event"><b>' +
             esc(t.text) +
             '</b><span class="event-tag">' +
             esc(eventTimeLabel(t)) +
@@ -1190,7 +1286,9 @@
             '" data-id="' +
             t.id +
             '">' +
-            '<wa-checkbox aria-label="Toggle done" title="' +
+            '<span class="bullet" aria-hidden="true">' +
+            (isHabit(t) ? "\u25c6" : "\u2022") +
+            '</span><wa-checkbox aria-label="Toggle done" title="' +
             esc(title) +
             '"></wa-checkbox>' +
             '<div class="row-main edit" role="button" tabindex="0" title="Edit task"><b>' +
@@ -1215,7 +1313,7 @@
             '<div class="row habit" data-id="' +
             t.id +
             '">' +
-            '<wa-checkbox aria-label="Toggle done" title="' +
+            '<span class="bullet" aria-hidden="true">◆</span><wa-checkbox aria-label="Toggle done" title="' +
             esc(title) +
             '"' +
             (blocked ? " disabled" : "") +
@@ -1262,7 +1360,11 @@
             '" data-depth="' +
             depth +
             '">' +
-            '<wa-checkbox aria-label="Toggle done" title="' +
+            '<span class="bullet' +
+            (t.done ? " done-bullet" : "") +
+            '" aria-hidden="true">' +
+            (t.done ? "\u00d7" : "\u2022") +
+            '</span><wa-checkbox aria-label="Toggle done" title="' +
             esc(checkboxTitle) +
             '"' +
             (t.done ? " checked" : "") +
