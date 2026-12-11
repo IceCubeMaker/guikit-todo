@@ -988,7 +988,8 @@ class ApiTest(unittest.TestCase):
         self.assertIn('id="task-search"', html)
         self.assertNotIn('id="clear-done"', html)
         self.assertIn("Next step", html)
-        self.assertIn("/guikit.css", html)
+        self.assertIn("webawesome.loader.js", html)
+        self.assertNotIn("guikit.css", html)
 
 
 if __name__ == "__main__":

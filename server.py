@@ -998,19 +998,6 @@ class Handler(BaseHTTPRequestHandler):
     # ── verbs ───────────────────────────────────────────────────────────────
     def do_GET(self):
         path = self.path.split("?", 1)[0]
-        if path == "/guikit/stamp":
-            # live reload hook the guikit web layer polls; changes when the CSS is rebuilt
-            try:
-                stamp = str(int(os.path.getmtime(os.path.join(STATIC, "guikit.css"))))
-            except OSError:
-                stamp = "0"
-            body = stamp.encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            return self.wfile.write(body)
         m = TODO_RE.match(path)
         if m:
             todos = self.store.all()

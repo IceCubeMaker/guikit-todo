@@ -1,12 +1,95 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="wa-dark wa-theme-default wa-palette-default wa-brand-pink wa-neutral-gray wa-success-green wa-warning-yellow wa-danger-red">
   <head>
     <meta charset="utf-8" />
     <title>To-do</title>
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <link id="gk-css" rel="stylesheet" href="/guikit.css" />
-    <script src="/guikit.js" defer></script>
+    <link
+      rel="stylesheet"
+      href="https://ka-f.webawesome.com/webawesome@3.16.0/styles/themes/default.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://ka-f.webawesome.com/webawesome@3.16.0/styles/color/palettes/default.css"
+    />
+    <script
+      type="module"
+      src="https://ka-f.webawesome.com/webawesome@3.16.0/webawesome.loader.js"
+    ></script>
     <style>
+      :root {
+        --gk-bg: var(--wa-color-surface-default);
+        --gk-panel: var(--wa-color-surface-raised);
+        --gk-fg: var(--wa-color-text-normal);
+        --gk-sub: var(--wa-color-text-quiet);
+        --gk-dim: var(--wa-color-text-quiet);
+        --gk-border: var(--wa-color-surface-border);
+        --gk-accent: var(--wa-color-brand);
+        --gk-accent2: var(--wa-color-cyan);
+        --gk-warn: var(--wa-color-warning);
+        --gk-font-k: 1;
+        --card-radius: 12px;
+      }
+      .h1 {
+        font-size: calc(26px * var(--gk-font-k, 1));
+        font-weight: 700;
+        line-height: 1.2;
+      }
+      .caption {
+        color: var(--gk-dim);
+        font-size: calc(13px * var(--gk-font-k, 1));
+      }
+      .card {
+        background: var(--gk-panel);
+        border: 1px solid var(--gk-border);
+        border-radius: var(--card-radius, 12px);
+        padding: 6px;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+      }
+      .row-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        padding: 40px 16px;
+        text-align: center;
+        color: var(--gk-sub);
+      }
+      .group-title {
+        font-size: calc(12.5px * var(--gk-font-k, 1));
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--gk-sub);
+      }
+      #toasts {
+        position: fixed;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        z-index: 60;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: min(92vw, 360px);
+      }
       body {
         margin: 0;
         padding: 24px 24px calc(104px + env(safe-area-inset-bottom, 0px));
@@ -35,7 +118,7 @@
         justify-content: space-between;
         gap: 12px;
       }
-      .head .gk-h1 {
+      .head .h1 {
         margin: 0;
       }
       .head-actions {
@@ -61,11 +144,11 @@
         flex-direction: column;
         gap: 18px;
       }
-      #list > .gk-empty {
+      #list > .empty {
         flex: 1;
         justify-content: center;
       }
-      .group .gk-group-title {
+      .group .group-title {
         display: flex;
         justify-content: space-between;
         margin: 0 4px 6px;
@@ -74,10 +157,10 @@
         color: var(--gk-dim);
         font-variant-numeric: tabular-nums;
       }
-      #list .gk-li .del {
+      #list .row .del {
         margin-left: 4px;
       }
-      #list .gk-li .reschedule {
+      #list .row .reschedule {
         flex: 0 0 auto;
         margin-left: 4px;
       }
@@ -99,7 +182,7 @@
         .sym-helper {
           display: none;
         }
-        #list .gk-li .reschedule {
+        #list .row .reschedule {
           min-width: 0;
           padding-inline: 7px;
         }
@@ -110,24 +193,24 @@
           margin-right: 0;
         }
       }
-      #list .gk-li.due-today {
+      #list .row.due-today {
         border-color: var(--gk-accent);
         background: color-mix(in srgb, var(--gk-accent) 8%, transparent);
       }
-      #list .gk-li.due-today .gk-li-main b {
+      #list .row.due-today .row-main b {
         color: var(--gk-accent);
       }
-      #list .gk-li.due-today.done .gk-li-main b {
+      #list .row.due-today.done .row-main b {
         color: var(--gk-sub);
       }
-      #list .gk-li.done .gk-li-main b {
+      #list .row.done .row-main b {
         color: var(--gk-sub);
         text-decoration: line-through;
       }
-      .gk-li-main.edit {
+      .row-main.edit {
         cursor: pointer;
       }
-      .gk-li-main.edit:focus-visible {
+      .row-main.edit:focus-visible {
         outline: 2px solid var(--gk-accent);
         outline-offset: 3px;
         border-radius: 6px;
@@ -214,13 +297,13 @@
         font-size: 11px;
         vertical-align: 1px;
       }
-      #list .gk-li.event {
+      #list .row.event {
         border-left: 3px solid var(--gk-accent2);
       }
-      #list .gk-li.habit {
+      #list .row.habit {
         border-left: 3px solid var(--gk-accent);
       }
-      #list .gk-li-main {
+      #list .row-main {
         align-items: flex-start;
       }
       .habit-tag {
@@ -243,17 +326,17 @@
         font-size: 11px;
         vertical-align: 1px;
       }
-      .next-slot .gk-group-title {
+      .next-slot .group-title {
         color: var(--gk-accent);
       }
-      #list .gk-li.next-step {
+      #list .row.next-step {
         border-color: var(--gk-accent);
         background: color-mix(in srgb, var(--gk-accent) 10%, transparent);
       }
-      #list .gk-li.next-step .gk-li-main b {
+      #list .row.next-step .row-main b {
         color: var(--gk-accent);
       }
-      #list .gk-li .skip-next {
+      #list .row .skip-next {
         flex: 0 0 auto;
         margin-left: 4px;
       }
@@ -313,7 +396,7 @@
         background: var(--gk-panel);
         border: 1px solid color-mix(in srgb, var(--gk-border) 70%, transparent);
         border-bottom: 0;
-        border-radius: var(--gk-card-radius, 20px) var(--gk-card-radius, 20px) 0
+        border-radius: var(--card-radius, 20px) var(--card-radius, 20px) 0
           0;
         box-shadow: 0 -10px 30px
           color-mix(in srgb, var(--gk-fg) 10%, transparent);
@@ -393,12 +476,25 @@
         color: var(--gk-sub);
         font-size: calc(12.5px * var(--gk-font-k, 1));
       }
-      .dfield input {
+      .dfield wa-input,
+      .dfield wa-textarea {
         width: 100%;
         min-width: 0;
       }
-      .dfield input.gk-field[type="date"] {
-        padding-inline: 10px;
+      .composer wa-input {
+        flex: 1;
+        min-width: 0;
+      }
+      .kind-seg {
+        display: inline-flex;
+        gap: 3px;
+        padding: 4px;
+        border-radius: 99px;
+        background: var(--wa-color-surface-lowered, var(--gk-panel));
+      }
+      .dfield input {
+        width: 100%;
+        min-width: 0;
       }
       .expire {
         color: var(--gk-sub);
@@ -429,57 +525,39 @@
       }
     </style>
   </head>
-  <body class="gk">
+  <body>
     <div class="wrap">
       <div class="search-row">
-        <input
-          class="gk-field"
+        <wa-input
+          class="field"
           id="task-search"
           type="search"
           placeholder="⌕ Search…"
           aria-label="Search"
-          autocomplete="off"
-        />
-        <button
-          class="gk-btn ghost xs"
-          id="search-clear"
-          type="button"
-          aria-label="Clear search"
-          title="Clear search"
-          hidden
-        >
+          autocomplete="off"></wa-input>
+        <wa-button id="search-clear" type="button" appearance="plain" variant="neutral" size="s" aria-label="Clear search" title="Clear search" hidden>
           ✕
-        </button>
+        </wa-button>
       </div>
       <div class="head">
         <div>
-          <div class="gk-h1">To-do</div>
+          <div class="h1">To-do</div>
         </div>
         <div class="head-actions">
-          <button
-            class="gk-btn ghost xs"
-            id="export-btn"
-            type="button"
-            aria-label="Export"
-            title="Export JSON"
-          >
-            <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h7M9 9h2"/></svg><span class="sym-text">Export</span>
-          </button>
-          <button
-            class="gk-btn ghost xs"
-            id="import-btn"
-            type="button"
-            aria-label="Import"
-            title="Import JSON"
-          >
-            <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="sym-text">Import</span>
-          </button>
+          <wa-button id="export-btn" type="button" appearance="outlined" variant="neutral" size="s" aria-label="Export" title="Export JSON">
+            <wa-icon name="file-lines"></wa-icon><span class="sym-text">Export</span>
+          </wa-button>
+          <wa-button id="import-btn" type="button" appearance="outlined" variant="neutral" size="s" aria-label="Import" title="Import JSON">
+            <wa-icon name="folder-open"></wa-icon><span class="sym-text">Import</span>
+          </wa-button>
           <input type="file" id="import-file" accept="application/json,.json" hidden />
         </div>
       </div>
 
-      <div id="list" aria-live="polite" data-gk-static></div>
+      <div id="list" aria-live="polite"></div>
     </div>
+
+    <div id="toasts" aria-live="polite"></div>
 
     <div class="scrim" id="scrim" hidden></div>
 
@@ -491,135 +569,96 @@
           id="grabber"
           aria-label="More options"
         ></button>
-        <button
-          type="button"
-          class="gk-btn ghost xs sheet-close"
-          id="sheet-close"
-          aria-label="Close"
-          hidden
-        >
+        <wa-button id="sheet-close" class="sheet-close" type="button" appearance="plain" variant="neutral" size="s" aria-label="Close" title="Close" hidden>
           ✕
-        </button>
+        </wa-button>
         <div class="composer">
-          <input
-            class="gk-field"
+          <wa-input
+            class="field"
             id="task-text"
             placeholder="Add a task"
-            aria-label="Task"
-          />
-          <button class="gk-btn primary" id="submit-btn" type="submit" aria-label="Add">
-            <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="sym-text">Add</span>
-          </button>
+            aria-label="Task"></wa-input>
+          <wa-button variant="brand" appearance="filled" id="submit-btn" type="submit" aria-label="Add">
+            <wa-icon name="plus"></wa-icon><span class="sym-text">Add</span>
+          </wa-button>
         </div>
         <div class="details" id="details">
-          <div class="gk-seg kind-seg" role="group" aria-label="Type">
-            <button type="button" id="kind-task" class="on" aria-pressed="true" aria-label="Task" title="Task"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="sym-text">Task</span></button>
-            <button type="button" id="kind-event" aria-pressed="false" aria-label="Event" title="Event"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">Event</span></button>
-            <button type="button" id="kind-habit" aria-pressed="false" aria-label="Habit" title="Habit"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 4 14h7l-1 7 9-11h-7z"/></svg><span class="sym-text">Habit</span></button>
+          <div class="kind-seg" role="group" aria-label="Type">
+            <wa-button id="kind-task" type="button" size="s" appearance="filled" variant="brand" aria-pressed="true" aria-label="Task" title="Task"><wa-icon name="list"></wa-icon><span class="sym-text">Task</span></wa-button>
+            <wa-button id="kind-event" type="button" size="s" appearance="outlined" variant="neutral" aria-pressed="false" aria-label="Event" title="Event"><wa-icon name="calendar"></wa-icon><span class="sym-text">Event</span></wa-button>
+            <wa-button id="kind-habit" type="button" size="s" appearance="outlined" variant="neutral" aria-pressed="false" aria-label="Habit" title="Habit"><wa-icon name="bolt"></wa-icon><span class="sym-text">Habit</span></wa-button>
           </div>
           <div id="task-fields">
             <div class="editgrid">
               <label class="dfield"
-                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg><span class="sym-text">Start</span></span><input class="gk-field" id="task-start" type="date"
-              /></label>
+                ><span class="field-label"><wa-icon name="play"></wa-icon><span class="sym-text">Start</span></span><wa-input class="field" id="task-start" type="date"></wa-input></label>
               <label class="dfield"
-                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sym-text">Do</span></span><input class="gk-field" id="task-do" type="date"
-              /></label>
+                ><span class="field-label"><wa-icon name="check"></wa-icon><span class="sym-text">Do</span></span><wa-input class="field" id="task-do" type="date"></wa-input></label>
               <label class="dfield"
-                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="sym-text">Due</span></span><input class="gk-field" id="task-due" type="date"
-              /></label>
+                ><span class="field-label"><wa-icon name="clock"></wa-icon><span class="sym-text">Due</span></span><wa-input class="field" id="task-due" type="date"></wa-input></label>
             </div>
             <label class="dfield"
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 8.2 10.8 15.8M16.5 8.2 13.2 15.8M8.5 6h7"/></svg><span class="sym-text">Subtask of</span></span><span class="task-picker" id="task-parent"></span
+              ><span class="field-label"><wa-icon name="share-nodes"></wa-icon><span class="sym-text">Subtask of</span></span><span class="task-picker" id="task-parent"></span
             ></label>
             <label class="dfield"
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span class="sym-text">Depends on</span></span><span class="task-picker" id="task-dependency"></span
+              ><span class="field-label"><wa-icon name="square"></wa-icon><span class="sym-text">Depends on</span></span><span class="task-picker" id="task-dependency"></span
             ></label>
-            <label class="gk-check expire"
-              ><input type="checkbox" id="task-expire" /><i></i
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="sym-text">Disappear when overdue</span></span></label
-            >
+            <wa-checkbox class="expire" id="task-expire"><span class="field-label"><wa-icon name="clock"></wa-icon><span class="sym-text">Disappear when overdue</span></span></wa-checkbox>
           </div>
           <div id="event-fields" hidden>
             <div class="editgrid">
               <label class="dfield"
-                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">Date</span></span><input class="gk-field" id="task-event-date" type="date"
-              /></label>
+                ><span class="field-label"><wa-icon name="calendar"></wa-icon><span class="sym-text">Date</span></span><wa-input class="field" id="task-event-date" type="date"></wa-input></label>
               <label class="dfield"
-                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">End date</span></span><input class="gk-field" id="task-event-end-date" type="date"
-              /></label>
+                ><span class="field-label"><wa-icon name="calendar"></wa-icon><span class="sym-text">End date</span></span><wa-input class="field" id="task-event-end-date" type="date"></wa-input></label>
             </div>
             <div class="editgrid">
               <label class="dfield"
-                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="sym-text">Start time</span></span><input class="gk-field" id="task-event-start-time" type="time"
-              /></label>
+                ><span class="field-label"><wa-icon name="clock"></wa-icon><span class="sym-text">Start time</span></span><wa-input class="field" id="task-event-start-time" type="time"></wa-input></label>
               <label class="dfield"
-                ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="sym-text">End time</span></span><input class="gk-field" id="task-event-end-time" type="time"
-              /></label>
+                ><span class="field-label"><wa-icon name="clock"></wa-icon><span class="sym-text">End time</span></span><wa-input class="field" id="task-event-end-time" type="time"></wa-input></label>
             </div>
             <label class="dfield"
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="sym-text">Location</span></span><input
-                class="gk-field"
+              ><span class="field-label"><wa-icon name="location-dot"></wa-icon><span class="sym-text">Location</span></span><wa-input
+                class="field"
                 id="task-location"
                 type="text"
-                placeholder="Where?"
-              />
+                placeholder="Where?"></wa-input>
             </label>
             <label class="dfield"
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 12h8M8 16h5"/></svg><span class="sym-text">Notes</span></span><textarea
-                class="gk-field"
+              ><span class="field-label"><wa-icon name="note-sticky"></wa-icon><span class="sym-text">Notes</span></span><wa-textarea
+                class="field"
                 id="task-notes"
                 rows="3"
                 placeholder="Anything to remember"
-              ></textarea>
+              ></wa-textarea>
             </label>
             <small class="sym-helper">Events are not checked off and never expire.</small>
           </div>
           <div id="habit-fields" hidden>
             <label class="dfield"
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">Next occurrence</span></span><input class="gk-field" id="task-habit-date" type="date"
-            /></label>
+              ><span class="field-label"><wa-icon name="calendar"></wa-icon><span class="sym-text">Next occurrence</span></span><wa-input class="field" id="task-habit-date" type="date"></wa-input></label>
             <label class="dfield"
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="sym-text">Repeat every</span></span><input
-                class="gk-field"
+              ><span class="field-label"><wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Repeat every</span></span><wa-input
+                class="field"
                 id="task-repeat"
                 type="number"
                 min="1"
                 step="1"
-                placeholder="Days"
-              /><small>Days (required for habits)</small></label
+                placeholder="Days"></wa-input><small>Days (required for habits)</small></label
             >
-            <label class="gk-check expire"
-              ><input type="checkbox" id="task-allow-in-advance" /><i></i
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg><span class="sym-text">Can check off in advance</span></span></label
-            >
-            <label class="gk-check expire"
-              ><input type="checkbox" id="task-repeat-from-completion" /><i></i
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="sym-text">Schedule next interval after completion</span></span></label
-            >
-            <label class="gk-check expire"
-              ><input type="checkbox" id="task-auto-reschedule" /><i></i
-              ><span class="field-label"><svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="sym-text">Auto-reschedule if expired</span></span></label
-            >
+            <wa-checkbox class="expire" id="task-allow-in-advance"><span class="field-label"><wa-icon name="chevron-right"></wa-icon><span class="sym-text">Can check off in advance</span></span></wa-checkbox>
+            <wa-checkbox class="expire" id="task-repeat-from-completion"><span class="field-label"><wa-icon name="calendar"></wa-icon><span class="sym-text">Schedule next interval after completion</span></span></wa-checkbox>
+            <wa-checkbox class="expire" id="task-auto-reschedule"><span class="field-label"><wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Auto-reschedule if expired</span></span></wa-checkbox>
             <small class="sym-helper">Checking off a habit schedules its next occurrence instead of finishing it.</small>
           </div>
           <div class="sheet-actions">
-            <button
-              type="button"
-              class="gk-btn ghost sm"
-              id="cancel-btn"
-              hidden
-            >
-              <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="sym-text">Cancel</span>
-            </button>
-            <button
-              type="button"
-              class="gk-btn danger ghost sm"
-              id="delete-btn"
-              hidden
-            >
-              <svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="sym-text">Delete</span>
-            </button>
+            <wa-button id="cancel-btn" type="button" size="s" appearance="plain" variant="neutral" aria-label="Cancel" title="Cancel" hidden>
+              <wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Cancel</span>
+            </wa-button>
+            <wa-button id="delete-btn" type="button" size="s" appearance="outlined" variant="danger" aria-label="Delete" title="Delete" hidden>
+              <wa-icon name="xmark"></wa-icon><span class="sym-text">Delete</span>
+            </wa-button>
           </div>
         </div>
       </form>
@@ -677,13 +716,67 @@
           });
         }
 
+        var ICON_MAP = {
+          list: "list",
+          calendar: "calendar",
+          bolt: "bolt",
+          add: "plus",
+          check: "check",
+          close: "xmark",
+          undo: "arrow-rotate-left",
+          clock: "clock",
+          play: "play",
+          forward: "chevron-right",
+          stop: "square",
+          agents: "share-nodes",
+          note: "note-sticky",
+          chart: "chart-simple",
+          pin: "location-dot",
+          search: "magnifying-glass",
+          doc: "file-lines",
+          folder: "folder-open",
+        };
+
         function icon(name, fallback) {
-          return window.gk && gk.icon
-            ? gk.icon(name)
-            : '<span aria-hidden="true">' + fallback + "</span>";
+          return (
+            '<wa-icon name="' +
+            (ICON_MAP[name] || name) +
+            '" aria-hidden="true"></wa-icon>'
+          );
         }
-        var PIN_SVG =
-          '<svg class="gk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+        var PIN_SVG = '<wa-icon name="location-dot"></wa-icon>';
+
+        function esc(value) {
+          return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
+            return {
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            }[c];
+          });
+        }
+
+        function toast(msg) {
+          var host = document.getElementById("toasts");
+          if (!host) return;
+          var el = document.createElement("wa-alert");
+          el.setAttribute("variant", "neutral");
+          el.innerHTML = esc(msg);
+          host.appendChild(el);
+          if (typeof el.toast === "function") {
+            el.toast();
+            setTimeout(function () {
+              el.remove();
+            }, 6000);
+          } else {
+            el.open = true;
+            setTimeout(function () {
+              el.remove();
+            }, 3000);
+          }
+        }
 
         // ── dates & grouping ──────────────────────────────────────────────
         var DAY = 86400000;
@@ -1046,22 +1139,22 @@
               ? fmtDay(t.event_date) + " – " + fmtDay(t.end_date)
               : "";
           return (
-            '<div class="gk-li event" data-id="' +
+            '<div class="row event" data-id="' +
             t.id +
             '">' +
-            '<div class="gk-li-main edit" role="button" tabindex="0" title="Edit event"><b>' +
-            gk.esc(t.text) +
+            '<div class="row-main edit" role="button" tabindex="0" title="Edit event"><b>' +
+            esc(t.text) +
             '</b><span class="event-tag">' +
-            gk.esc(eventTimeLabel(t)) +
+            esc(eventTimeLabel(t)) +
             "</span>" +
             (range
-              ? '<span class="event-tag">' + gk.esc(range) + "</span>"
+              ? '<span class="event-tag">' + esc(range) + "</span>"
               : "") +
             (t.location
-              ? '<span class="event-tag">' + PIN_SVG + gk.esc(t.location) + "</span>"
+              ? '<span class="event-tag">' + PIN_SVG + esc(t.location) + "</span>"
               : "") +
             "</div>" +
-            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>'
+            '<wa-button class="del" appearance="plain" variant="neutral" size="s" aria-label="Delete" title="Delete">' + icon("close", "\u2715") + "</wa-button></div>"
           );
         }
 
@@ -1070,7 +1163,7 @@
           return label
             ? '<span class="delete-tag" title="Unscheduled tasks are deleted after 7 days">' +
                 icon("clock", "\u25f7") +
-                gk.esc(label) +
+                esc(label) +
                 "</span>"
             : "";
         }
@@ -1082,7 +1175,7 @@
           else if (d === 0) when = t.due ? "Due today" : "Today";
           var chips = "";
           if (when)
-            chips += '<span class="habit-tag">' + gk.esc(when) + "</span>";
+            chips += '<span class="habit-tag">' + esc(when) + "</span>";
           if (isHabit(t))
             chips +=
               '<span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
@@ -1092,24 +1185,24 @@
           chips += deleteChipHTML(t);
           var title = isHabit(t) ? "Check off for today" : "Toggle done";
           return (
-            '<div class="gk-li next-step' +
+            '<div class="row next-step' +
             (t.due === todayISO() ? " due-today" : "") +
             '" data-id="' +
             t.id +
             '">' +
-            '<label class="gk-check" aria-label="Toggle done" title="' +
-            gk.esc(title) +
-            '"><input type="checkbox"><i></i></label>' +
-            '<div class="gk-li-main edit" role="button" tabindex="0" title="Edit task"><b>' +
-            gk.esc(t.text) +
+            '<wa-checkbox aria-label="Toggle done" title="' +
+            esc(title) +
+            '"></wa-checkbox>' +
+            '<div class="row-main edit" role="button" tabindex="0" title="Edit task"><b>' +
+            esc(t.text) +
             "</b>" +
             chips +
             "</div>" +
-            '<button class="gk-btn ghost xs skip-next" type="button" aria-label="Skip for now" title="Skip for now">' +
+            '<wa-button class="skip-next" type="button" appearance="plain" variant="neutral" size="s" aria-label="Skip for now" title="Skip for now">' +
             icon("forward", "\u203a") +
-            "</button>" +
+            "</wa-button>" +
             (scheduledToday(t) && !isHabit(t)
-              ? '<button class="gk-btn ghost xs reschedule" type="button" aria-label="Reschedule to next day" title="Reschedule to next day"><span class="reschedule-icon" aria-hidden="true">\u2192</span><span class="reschedule-label">Reschedule</span></button>'
+              ? '<wa-button class="reschedule" type="button" appearance="plain" variant="neutral" size="s" aria-label="Reschedule to next day" title="Reschedule to next day">'+icon("forward", "\u203a")+'<span class="reschedule-label">Reschedule</span></wa-button>'
               : "") +
             "</div>"
           );
@@ -1119,22 +1212,22 @@
           var blocked = inAdvanceBlocked(t);
           var title = blocked ? "Can't check off in advance" : "Check off for today";
           return (
-            '<div class="gk-li habit" data-id="' +
+            '<div class="row habit" data-id="' +
             t.id +
             '">' +
-            '<label class="gk-check" aria-label="Toggle done" title="' +
-            gk.esc(title) +
-            '"><input type="checkbox"' +
+            '<wa-checkbox aria-label="Toggle done" title="' +
+            esc(title) +
+            '"' +
             (blocked ? " disabled" : "") +
-            '><i></i></label><div class="gk-li-main edit" role="button" tabindex="0" title="Edit habit"><b>' +
-            gk.esc(t.text) +
+            '></wa-checkbox><div class="row-main edit" role="button" tabindex="0" title="Edit habit"><b>' +
+            esc(t.text) +
             '</b><span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
             icon("chart", "\u25a5") +
             habitStrength(t) +
             "</span>" +
             deleteChipHTML(t) +
             "</div>" +
-            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>'
+            '<wa-button class="del" appearance="plain" variant="neutral" size="s" aria-label="Delete" title="Delete">' + icon("close", "\u2715") + "</wa-button></div>"
           );
         }
 
@@ -1160,7 +1253,7 @@
                   ? "Can't check off in advance"
                   : "Toggle done";
           var html =
-            '<div class="gk-li' +
+            '<div class="row' +
             (t.done ? " done" : "") +
             (blocked ? " blocked" : "") +
             (t.due === todayISO() ? " due-today" : "") +
@@ -1169,14 +1262,14 @@
             '" data-depth="' +
             depth +
             '">' +
-            '<label class="gk-check" aria-label="Toggle done" title="' +
-            gk.esc(checkboxTitle) +
-            '"><input type="checkbox"' +
+            '<wa-checkbox aria-label="Toggle done" title="' +
+            esc(checkboxTitle) +
+            '"' +
             (t.done ? " checked" : "") +
             (blocked ? " disabled" : "") +
-            "><i></i></label>" +
-            '<div class="gk-li-main edit" role="button" tabindex="0" title="Edit task"><b>' +
-            gk.esc(t.text) +
+            "></wa-checkbox>" +
+            '<div class="row-main edit" role="button" tabindex="0" title="Edit task"><b>' +
+            esc(t.text) +
             "</b>" +
             (t.repeat_days
               ? ' <span class="habit-tag" title="Habit strength: checked off vs rescheduled after expiration">' +
@@ -1187,9 +1280,9 @@
             deleteChipHTML(t) +
             "</div>" +
             (scheduledToday(t) && !finishedMode && !t.done
-              ? '<button class="gk-btn ghost xs reschedule" type="button" aria-label="Reschedule to next day" title="Reschedule to next day"><span class="reschedule-icon" aria-hidden="true">→</span><span class="reschedule-label">Reschedule</span></button>'
+              ? '<wa-button class="reschedule" type="button" appearance="plain" variant="neutral" size="s" aria-label="Reschedule to next day" title="Reschedule to next day">'+icon("forward", "\u203a")+'<span class="reschedule-label">Reschedule</span></wa-button>'
               : "") +
-            '<button class="gk-btn ghost xs del" aria-label="Delete" title="Delete">✕</button></div>';
+            '<wa-button class="del" appearance="plain" variant="neutral" size="s" aria-label="Delete" title="Delete">' + icon("close", "\u2715") + "</wa-button></div>";
           if (kids.length) {
             html +=
               '<div class="subtasks" data-parent="' +
@@ -1216,7 +1309,7 @@
 
           if (!visible.length) {
             listEl.innerHTML =
-              '<div class="gk-empty"><span>◌</span><b>' +
+              '<div class="empty"><span>◌</span><b>' +
               (todos.length ? "All caught up" : "No to-dos yet") +
               "</b><small>" +
               (todos.length
@@ -1251,9 +1344,9 @@
           }
           if (searchQuery && !roots.length && !finishedRoots.length) {
             listEl.innerHTML =
-              '<div class="gk-empty"><span>⌕</span><b>No matches</b><small>Nothing matches “' +
-              gk.esc(searchEl.value.trim()) +
-              '”.</small><button class="gk-btn ghost sm" id="clear-search" type="button">Clear search</button></div>';
+              '<div class="empty"><span>⌕</span><b>No matches</b><small>Nothing matches “' +
+              esc(searchEl.value.trim()) +
+              '”.</small><wa-button id="clear-search" type="button" size="s" appearance="outlined" variant="neutral">Clear search</wa-button></div>';
             return;
           }
           roots.forEach(function (t) {
@@ -1343,13 +1436,13 @@
                   "</div>";
               }
               return (
-                '<div class="group"><div class="gk-group-title">' +
-                gk.esc(g.label) +
+                '<div class="group"><div class="group-title">' +
+                esc(g.label) +
                 ' <span class="gcount">' +
                 g.items.length +
                 "</span></div>" +
                 progressHTML +
-                '<div class="gk-card gk-stack">' +
+                '<div class="card stack">' +
                 g.items
                   .map(function (t) {
                     return rowHTML(t, 0);
@@ -1366,11 +1459,11 @@
               return (b.done_at || b.created) - (a.done_at || a.created);
             });
             finishedHTML =
-              '<div class="group"><div class="gk-group-title">' +
+              '<div class="group"><div class="group-title">' +
               icon("check", "\u2713") +
               ' Finished <span class="gcount">' +
               finishedAll.length +
-              '</span></div><div class="gk-card gk-stack">' +
+              '</span></div><div class="card stack">' +
               finishedRoots
                 .map(function (t) {
                   return rowHTML(t, 0, true);
@@ -1383,27 +1476,27 @@
             var candidate = nextCandidate();
             if (candidate) {
               slotHTML =
-                '<div class="group next-slot"><div class="gk-group-title">' +
+                '<div class="group next-slot"><div class="group-title">' +
                 icon("bolt", "\u26a1") +
-                ' Next step <span class="gcount">1</span></div><div class="gk-card gk-stack">' +
+                ' Next step <span class="gcount">1</span></div><div class="card stack">' +
                 nextStepRowHTML(candidate) +
                 "</div></div>";
             } else {
               var upcoming = upcomingCandidate();
               var hint = upcoming
                 ? "Next: " +
-                  gk.esc(upcoming.text) +
+                  esc(upcoming.text) +
                   " \u00b7 " +
-                  gk.esc(dayLabel(itemDate(upcoming)))
+                  esc(dayLabel(itemDate(upcoming)))
                 : visible.some(function (t) {
                       return !t.done && !isEvent(t);
                     })
                   ? "Everything open is waiting on a start date or dependency."
                   : "Nothing actionable right now.";
               slotHTML =
-                '<div class="group next-slot"><div class="gk-group-title">' +
+                '<div class="group next-slot"><div class="group-title">' +
                 icon("check", "\u2713") +
-                ' Next step</div><div class="gk-card gk-stack"><div class="next-empty">' +
+                ' Next step</div><div class="card stack"><div class="next-empty">' +
                 hint +
                 "</div></div></div>";
             }
@@ -1418,7 +1511,7 @@
               render();
             })
             .catch(function () {
-              gk.toast("\u26a0 Could not load to-dos");
+              toast("\u26a0 Could not load to-dos");
             });
         }
 
@@ -1483,21 +1576,15 @@
         function setComposerKind(kind) {
           composerKind =
             kind === "event" ? "event" : kind === "habit" ? "habit" : "task";
-          kindTaskBtn.classList.toggle("on", composerKind === "task");
-          kindTaskBtn.setAttribute(
-            "aria-pressed",
-            composerKind === "task" ? "true" : "false",
-          );
-          kindEventBtn.classList.toggle("on", composerKind === "event");
-          kindEventBtn.setAttribute(
-            "aria-pressed",
-            composerKind === "event" ? "true" : "false",
-          );
-          kindHabitBtn.classList.toggle("on", composerKind === "habit");
-          kindHabitBtn.setAttribute(
-            "aria-pressed",
-            composerKind === "habit" ? "true" : "false",
-          );
+          [
+            [kindTaskBtn, composerKind === "task"],
+            [kindEventBtn, composerKind === "event"],
+            [kindHabitBtn, composerKind === "habit"],
+          ].forEach(function (pair) {
+            pair[0].setAttribute("appearance", pair[1] ? "filled" : "outlined");
+            pair[0].setAttribute("variant", pair[1] ? "brand" : "neutral");
+            pair[0].setAttribute("aria-pressed", pair[1] ? "true" : "false");
+          });
           taskFieldsEl.hidden = composerKind !== "task";
           eventFieldsEl.hidden = composerKind !== "event";
           habitFieldsEl.hidden = composerKind !== "habit";
@@ -1544,13 +1631,13 @@
           opts = opts || {};
           var root = $(mountId);
           root.innerHTML =
-            '<input class="gk-field task-picker-input" type="search" ' +
+            '<wa-input class="field task-picker-input" type="search" ' +
             'autocomplete="off" placeholder="' +
             (opts.placeholder || "Search tasks…") +
             '" aria-label="' +
             (opts.label || "Search tasks") +
-            '"><div class="task-picker-results" role="listbox" hidden></div>';
-          var input = root.querySelector("input");
+            '"></wa-input><div class="task-picker-results" role="listbox" hidden></div>';
+          var input = root.querySelector(".task-picker-input");
           var results = root.querySelector(".task-picker-results");
           var tasks = [];
           var excluded = {};
@@ -1595,9 +1682,9 @@
             shown.forEach(function (x) {
               html.push(
                 '<div class="task-option" data-id="' +
-                  gk.esc(x.id) +
+                  esc(x.id) +
                   '" role="option">' +
-                  gk.esc(x.text || "") +
+                  esc(x.text || "") +
                   "</div>",
               );
             });
@@ -1786,7 +1873,7 @@
           e.preventDefault();
           var text = textEl.value.trim();
           if (!text) {
-            gk.toast(
+            toast(
               composerKind === "event"
                 ? "Type an event name first"
                 : composerKind === "habit"
@@ -1797,12 +1884,12 @@
             return;
           }
           if (composerKind === "event" && !eventDateEl.value) {
-            gk.toast("Pick an event date");
+            toast("Pick an event date");
             eventDateEl.focus();
             return;
           }
           if (composerKind === "habit" && !repeatEl.value) {
-            gk.toast("Set how often it repeats (days)");
+            toast("Set how often it repeats (days)");
             repeatEl.focus();
             return;
           }
@@ -1849,10 +1936,10 @@
                 if (old) Object.assign(old, t);
                 render();
                 closeSheet();
-                gk.toast("\u2713 Saved");
+                toast("\u2713 Saved");
               })
               .catch(function (err) {
-                gk.toast((err && err.error) || "Could not save");
+                toast((err && err.error) || "Could not save");
               });
           } else {
             api("POST", "/api/todos", body)
@@ -1860,10 +1947,10 @@
                 todos.push(t);
                 render();
                 closeSheet();
-                gk.toast("+ Added");
+                toast("+ Added");
               })
               .catch(function (err) {
-                gk.toast((err && err.error) || "Could not add");
+                toast((err && err.error) || "Could not add");
               });
           }
         });
@@ -1890,10 +1977,10 @@
               });
               render();
               closeSheet();
-              gk.toast("\u2715 Deleted");
+              toast("\u2715 Deleted");
             })
             .catch(function () {
-              gk.toast("Could not delete");
+              toast("Could not delete");
             });
         });
 
@@ -1952,7 +2039,7 @@
           setTimeout(function () {
             URL.revokeObjectURL(url);
           }, 1000);
-          gk.toast("\u2713 Exported " + todos.length + " items");
+          toast("\u2713 Exported " + todos.length + " items");
         });
 
         var importFileEl = $("import-file");
@@ -1970,12 +2057,12 @@
               try {
                 data = JSON.parse(text);
               } catch (e) {
-                gk.toast("\u26a0 Not valid JSON");
+                toast("\u26a0 Not valid JSON");
                 return null;
               }
               var items = Array.isArray(data) ? data : data && data.items;
               if (!Array.isArray(items)) {
-                gk.toast("\u26a0 No items found in file");
+                toast("\u26a0 No items found in file");
                 return null;
               }
               var replace = confirm(
@@ -1988,11 +2075,11 @@
                 items: items,
               }).then(function (r) {
                 load();
-                gk.toast("\u2713 Imported " + r.imported + " items");
+                toast("\u2713 Imported " + r.imported + " items");
               });
             })
             .catch(function (err) {
-              gk.toast((err && err.error) || "\u26a0 Could not import");
+              toast((err && err.error) || "\u26a0 Could not import");
             });
         });
 
@@ -2016,10 +2103,11 @@
 
         // ── list interactions ─────────────────────────────────────────────
         listEl.addEventListener("change", function (e) {
-          var row = e.target.closest(".gk-li");
-          if (!row || e.target.type !== "checkbox") return;
+          var row = e.target.closest(".row");
+          var cbHost = e.target.closest("wa-checkbox");
+          if (!row || !cbHost) return;
           var id = row.dataset.id,
-            done = e.target.checked;
+            done = cbHost.checked;
           var t = todos.filter(function (x) {
             return x.id === id;
           })[0];
@@ -2028,19 +2116,19 @@
             t &&
             (startBlocked(t) || blockedByDependency(t) || inAdvanceBlocked(t))
           ) {
-            e.target.checked = false;
+            cbHost.checked = false;
             render();
             if (startBlocked(t)) {
-              gk.toast("Can't check off before " + dayLabel(t.start));
+              toast("Can't check off before " + dayLabel(t.start));
             } else if (blockedByDependency(t)) {
               var dep = dependencyOf(t);
-              gk.toast(
+              toast(
                 "Can't check off until “" +
                   (dep ? dep.text : "dependency") +
                   "” is checked off",
               );
             } else {
-              gk.toast("Can't check off in advance");
+              toast("Can't check off in advance");
             }
             return;
           }
@@ -2052,7 +2140,7 @@
               render();
             })
             .catch(function (err) {
-              gk.toast((err && err.error) || "Could not save");
+              toast((err && err.error) || "Could not save");
               load();
             });
         });
@@ -2075,7 +2163,7 @@
               render();
             })
             .catch(function () {
-              gk.toast("Could not reschedule");
+              toast("Could not reschedule");
               load();
             });
         }
@@ -2088,20 +2176,20 @@
           }
           var skipBtn = e.target.closest(".skip-next");
           if (skipBtn) {
-            skippedNext[skipBtn.closest(".gk-li").dataset.id] = true;
+            skippedNext[skipBtn.closest(".row").dataset.id] = true;
             render();
             return;
           }
           var rescheduleBtn = e.target.closest(".reschedule");
           if (rescheduleBtn) {
-            var rid = rescheduleBtn.closest(".gk-li").dataset.id;
+            var rid = rescheduleBtn.closest(".row").dataset.id;
             rescheduleTask(rid, 1);
             return;
           }
 
           var btn = e.target.closest(".del");
           if (btn) {
-            var id = btn.closest(".gk-li").dataset.id;
+            var id = btn.closest(".row").dataset.id;
             var removed = todos.filter(function (x) {
               return x.id === id;
             })[0];
@@ -2116,17 +2204,17 @@
             render();
             api("DELETE", "/api/todos/" + id)
               .then(function () {
-                gk.toast("\u2715 Deleted");
+                toast("\u2715 Deleted");
               })
               .catch(function () {
-                gk.toast("Could not delete");
+                toast("Could not delete");
                 load();
               });
             return;
           }
           var trigger = e.target.closest(".edit");
           if (!trigger) return;
-          var tid = trigger.closest(".gk-li").dataset.id;
+          var tid = trigger.closest(".row").dataset.id;
           var t = todos.filter(function (x) {
             return x.id === tid;
           })[0];

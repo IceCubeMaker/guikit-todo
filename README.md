@@ -1,12 +1,14 @@
 # guikit-todo
 
-A small to-do list web app built with the [guikit](https://github.com/IceCubeMaker/guikit) web layer
-(the same design tokens and `gk-*` widgets as the GTK apps on this machine), with a tiny stdlib
+A small to-do list web app built with [Web Awesome](https://webawesome.com/) web components
+(pinned CDN build, dark theme mapped onto the machine's pink brand), with a tiny stdlib
 Python server that persists items to a JSON file.
 
-- No build step, no dependencies: Python 3 stdlib + the vendored `guikit.css` / `guikit.js`.
+- No build step: Python 3 stdlib server; the UI loads Web Awesome 3.16.0 from its pinned CDN
+  (vendoring it under `static/` for fully offline use is a follow-up).
 - REST API (`/api/todos`) so the list survives reloads and is shared across browsers.
-- Same look as the rest of the machine: colours come from guikit roles, so it restyles with the theme.
+- Dark Web Awesome theme (pink brand) mapped onto the previous guikit colour roles
+  (`--gk-*` aliases in the page CSS), so the look stayed put.
 - One bottom composer for adding and editing (like Todoist): type a task and press Add, or tap a
   task to open the same sheet with its name, Start/Do/Due dates and options.
 - **Search** at the very top: filters by title (and event location/notes); matching subtasks keep
@@ -14,7 +16,7 @@ Python server that persists items to a JSON file.
 - **Export / Import JSON:** header buttons download the full list as
   `guikit-todo-YYYY-MM-DD.json` and import it back (replace-all or merge by id), the transfer
   format for backups and future local/sync modes. Every item carries `updated_at`.
-- **Symbols over words:** controls and field labels use guikit line icons (list/calendar/bolt,
+- **Symbols over words:** controls and field labels use Web Awesome/Font Awesome line icons (list/calendar/bolt,
   check/clock/undo, chart, pin, …) with full text on wide screens and icon-only on narrow screens;
   tooltips/ARIA labels keep the words. Countdown chips are compact (`7d`, `5h`, `12m`).
 - **Start**, **due** and **do** dates per task. Start blocks checking a task off until that day;
@@ -85,9 +87,7 @@ git-ignored.
 
 ```
 server.py            stdlib HTTP server: static files + JSON API
-static/index.html    the app (guikit web layer)
-static/guikit.css    generated design tokens + gk-* widgets
-static/guikit.js     live reload + gk.toast and the motion layer
+static/index.html    the app (Web Awesome components + custom CSS on WA tokens)
 deploy/              systemd unit used to host it on franz2
 ```
 
@@ -119,14 +119,16 @@ dependency isn't checked. Expired tasks are pruned when the list is read; expire
 auto-rescheduled when `auto_reschedule` is on **and** `repeat_from_completion` is off, and are not
 checked off automatically.
 
-## Regenerating the theme
+## Theme
 
-`static/guikit.css` and `static/guikit.js` are produced by the guikit web layer, so the app matches
-the current desktop theme:
-
-```bash
-python3 ../guikit/web/guikit_web.py static
-```
+The UI uses [Web Awesome](https://webawesome.com/) 3.16.0 (default theme,
+dark colour scheme, pink brand) loaded from its pinned CDN
+(`ka-f.webawesome.com/webawesome@3.16.0`). The page's `--gk-*` variables are
+aliased to Web Awesome tokens (`--wa-color-*`) so existing custom CSS kept
+working through the migration. To make the app fully offline/self-hostable,
+vendor the WA loader, theme CSS, and the component chunks actually used
+(wa-button/input/textarea/checkbox/icon/alert) under `static/` and point the
+links there.
 
 ## Hosting
 
