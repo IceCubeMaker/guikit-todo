@@ -17,7 +17,8 @@ Python server that persists items to a JSON file.
   `guikit-todo-YYYY-MM-DD.json` and import it back (replace-all or merge by id), the transfer
   format for backups and future local/sync modes. Every item carries `updated_at`.
 - **Swipe actions (only way to delete):** swipe a row left (past ~90px) to delete it — there
-  are no delete buttons — or swipe right to schedule it for today; small swipes snap back and
+  are no delete buttons. Deletion is delayed ~5s with an **Undo** toast — or swipe right to
+  schedule it for today; small swipes snap back and
   vertical scrolling never triggers it. The phone viewport is locked to the screen
   (`user-scalable=no`, `touch-action: pan-y`, `viewport-fit=cover`) — scroll only, no pinch zoom.
 - **Installable PWA:** `manifest.webmanifest` + `sw.js` (app-shell cache; API always network)

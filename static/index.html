@@ -226,7 +226,7 @@
       #toasts {
         position: fixed;
         right: 12px;
-        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(104px + env(safe-area-inset-bottom, 0px));
         z-index: 60;
         display: flex;
         flex-direction: column;
@@ -920,24 +920,33 @@
           });
         }
 
-        function toast(msg) {
+        function toast(msg, action) {
           var host = document.getElementById("toasts");
           if (!host) return;
           var el = document.createElement("wa-alert");
           el.setAttribute("variant", "neutral");
           el.innerHTML = esc(msg);
-          host.appendChild(el);
-          if (typeof el.toast === "function") {
-            el.toast();
-            setTimeout(function () {
+          if (action) {
+            var actionBtn = document.createElement("wa-button");
+            actionBtn.setAttribute("size", "s");
+            actionBtn.setAttribute("appearance", "plain");
+            actionBtn.setAttribute("variant", "neutral");
+            actionBtn.setAttribute("slot", "action");
+            actionBtn.textContent = action.label;
+            actionBtn.addEventListener("click", function () {
+              action.onClick();
               el.remove();
-            }, 6000);
-          } else {
-            el.open = true;
-            setTimeout(function () {
-              el.remove();
-            }, 3000);
+            });
+            el.appendChild(actionBtn);
           }
+          host.appendChild(el);
+          el.open = true;
+          setTimeout(
+            function () {
+              el.remove();
+            },
+            action ? 5000 : 3000,
+          );
         }
 
         // ── dates & grouping ──────────────────────────────────────────────
@@ -2380,27 +2389,43 @@
             });
         }
 
+        var pendingDeletes = {};
+
         function deleteTask(id) {
-          var removed = todos.filter(function (x) {
+          var index = todos.findIndex(function (x) {
             return x.id === id;
-          })[0];
-          todos = todos.filter(function (x) {
-            return x.id !== id;
           });
-          todos.forEach(function (x) {
-            if (x.parent === id)
-              x.parent = (removed && removed.parent) || null;
-            if (x.depends_on === id) x.depends_on = null;
-          });
+          if (index < 0) return;
+          var removed = todos[index];
+          todos.splice(index, 1);
           render();
-          api("DELETE", "/api/todos/" + id)
-            .then(function () {
-              toast("\u2715 Deleted");
-            })
-            .catch(function () {
-              toast("Could not delete");
-              load();
-            });
+          var entry = {
+            item: removed,
+            index: index,
+            timer: setTimeout(function () {
+              delete pendingDeletes[id];
+              todos.forEach(function (x) {
+                if (x.parent === id)
+                  x.parent = (removed && removed.parent) || null;
+                if (x.depends_on === id) x.depends_on = null;
+              });
+              render();
+              api("DELETE", "/api/todos/" + id).catch(function () {
+                toast("Could not delete");
+                load();
+              });
+            }, 5000),
+          };
+          pendingDeletes[id] = entry;
+          toast("\u2715 Deleted", {
+            label: "Undo",
+            onClick: function () {
+              clearTimeout(entry.timer);
+              delete pendingDeletes[id];
+              todos.splice(Math.min(entry.index, todos.length), 0, removed);
+              render();
+            },
+          });
         }
 
         // Swipe a row: left deletes, right schedules for today (touch).

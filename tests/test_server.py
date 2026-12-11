@@ -1008,6 +1008,7 @@ class ApiTest(unittest.TestCase):
         self.assertIn('id="task-search"', html)
         self.assertNotIn('id="clear-done"', html)
         self.assertNotIn('id="delete-btn"', html)
+        self.assertIn("pendingDeletes", html)
         self.assertIn("Next step", html)
         self.assertIn("webawesome.loader.js", html)
         self.assertNotIn("guikit.css", html)
