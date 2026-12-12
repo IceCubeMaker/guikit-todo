@@ -114,15 +114,32 @@ class ApiTest(unittest.TestCase):
         self.assertTrue(todo["expire"])
         self.assertEqual(self.call("GET", "/api/todos"), (200, []))
 
-    def test_unchecked_keeps_past_task(self):
-        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+    def test_unchecked_rolls_past_task_forward_to_today(self):
+        today = datetime.date.today()
+        yesterday = (today - datetime.timedelta(days=1)).isoformat()
         self.call(
             "POST",
             "/api/todos",
             {"text": "kept", "due": yesterday, "expire": False},
         )
         status, items = self.call("GET", "/api/todos")
-        self.assertEqual([t["text"] for t in items], ["kept"])
+        kept = [t for t in items if t["text"] == "kept"][0]
+        self.assertEqual(kept["due"], today.isoformat())
+        # with both dates, the do->due gap is preserved while rolling forward
+        self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "gap",
+                "do": (today - datetime.timedelta(days=3)).isoformat(),
+                "due": (today - datetime.timedelta(days=1)).isoformat(),
+                "expire": False,
+            },
+        )
+        _, items = self.call("GET", "/api/todos")
+        gap = [t for t in items if t["text"] == "gap"][0]
+        self.assertEqual(gap["due"], today.isoformat())
+        self.assertEqual(gap["do"], (today - datetime.timedelta(days=2)).isoformat())
 
     def test_done_task_does_not_expire(self):
         yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
@@ -216,7 +233,7 @@ class ApiTest(unittest.TestCase):
             {"text": "water plants", "do": yesterday, "repeat_days": 7},
         )
         self.assertEqual(habit["repeat_days"], 7)
-        self.assertFalse(habit["repeat_from_completion"])
+        self.assertNotIn("repeat_from_completion", habit)
         status, items = self.call("GET", "/api/todos")
         self.assertEqual([t["text"] for t in items], ["water plants"])
 
@@ -264,7 +281,7 @@ class ApiTest(unittest.TestCase):
             v["do"], (datetime.date.today() + datetime.timedelta(days=2)).isoformat()
         )
 
-    def test_habit_repeat_from_completion(self):
+    def test_habit_checkoff_anchors_from_scheduled_day(self):
         today = datetime.date.today()
         start = today.isoformat()
         _, scheduled = self.call(
@@ -273,41 +290,34 @@ class ApiTest(unittest.TestCase):
             {"text": "scheduled", "do": start, "repeat_days": 4},
         )
         _, u1 = self.call("PATCH", "/api/todos/" + scheduled["id"], {"done": True})
-        # default: advance from currently scheduled day
+        # advance from the currently scheduled day by one interval
         self.assertEqual(u1["do"], (today + datetime.timedelta(days=4)).isoformat())
-
-        _, from_done = self.call(
-            "POST",
-            "/api/todos",
-            {
-                "text": "from done",
-                "do": start,
-                "repeat_days": 4,
-                "repeat_from_completion": True,
-            },
-        )
-        self.assertTrue(from_done["repeat_from_completion"])
-        _, v1 = self.call("PATCH", "/api/todos/" + from_done["id"], {"done": True})
-        self.assertEqual(v1["do"], (today + datetime.timedelta(days=4)).isoformat())
-        # next occurrence is in the future: cannot check off in advance
+        # next occurrence is in the future: no checkoff in advance by default
         self.assertEqual(
-            self.call("PATCH", "/api/todos/" + from_done["id"], {"done": True})[0],
+            self.call("PATCH", "/api/todos/" + scheduled["id"], {"done": True})[0],
             400,
         )
 
-        # Option ON changes which anchor is used when scheduled < today
+        # legacy repeat_from_completion is ignored (field retired): the
+        # anchor is still the scheduled day, even when it is in the past
         _, overdue = self.call(
             "POST",
             "/api/todos",
             {
-                "text": "overdue from done",
+                "text": "overdue legacy",
                 "do": (today - datetime.timedelta(days=10)).isoformat(),
                 "repeat_days": 4,
                 "repeat_from_completion": True,
             },
         )
+        self.assertNotIn("repeat_from_completion", overdue)
         _, w1 = self.call("PATCH", "/api/todos/" + overdue["id"], {"done": True})
-        self.assertEqual(w1["do"], (today + datetime.timedelta(days=4)).isoformat())
+        self.assertEqual(w1["do"], (today - datetime.timedelta(days=6)).isoformat())
+        # ...and the next read rolls it forward in whole intervals, so
+        # missed occurrences never pile up as a backlog
+        _, items = self.call("GET", "/api/todos")
+        rolled = next(t for t in items if t["id"] == overdue["id"])
+        self.assertEqual(rolled["do"], (today + datetime.timedelta(days=2)).isoformat())
 
     def test_auto_reschedule_if_expired(self):
         today = datetime.date.today()
@@ -360,7 +370,7 @@ class ApiTest(unittest.TestCase):
         today = datetime.date.today()
         for text, extra in (
             ("daily", {}),
-            ("daily from completion", {"repeat_from_completion": True}),
+            ("daily legacy flag", {"repeat_from_completion": True}),
         ):
             _, habit = self.call(
                 "POST",
@@ -487,9 +497,18 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(
             self.call("PATCH", "/api/todos/" + habit["id"], {"done": True})[0], 400
         )
-        # legacy allow_in_advance is accepted/stored but no longer permits
-        # checking off before the scheduled date
-        self.call("PATCH", "/api/todos/" + habit["id"], {"allow_in_advance": True})
+        # with Can check off in advance on, it advances from the scheduled day
+        _, allowed = self.call(
+            "PATCH", "/api/todos/" + habit["id"], {"allow_in_advance": True}
+        )
+        self.assertTrue(allowed["allow_in_advance"])
+        _, advanced = self.call("PATCH", "/api/todos/" + habit["id"], {"done": True})
+        self.assertFalse(advanced["done"])
+        self.assertEqual(
+            advanced["do"], (today + datetime.timedelta(days=4)).isoformat()
+        )
+        # turning it back off blocks advance checkoffs again
+        self.call("PATCH", "/api/todos/" + habit["id"], {"allow_in_advance": False})
         self.assertEqual(
             self.call("PATCH", "/api/todos/" + habit["id"], {"done": True})[0], 400
         )
@@ -942,12 +961,13 @@ class ApiTest(unittest.TestCase):
             manifest = json.loads(r.read().decode())
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual(manifest["start_url"], "/")
+        self.assertEqual(manifest["background_color"], "#1e1e2e")
         sizes = {i["sizes"] for i in manifest["icons"]}
         self.assertIn("192x192", sizes)
         self.assertIn("512x512", sizes)
         with urllib.request.urlopen(self.base + "/sw.js") as r:
             self.assertEqual(r.status, 200)
-            self.assertIn("guikit-todo-v4", r.read().decode())
+            self.assertIn("guikit-todo-v5", r.read().decode())
         with urllib.request.urlopen(self.base + "/icons/icon-192.png") as r:
             self.assertEqual(r.status, 200)
             self.assertTrue(r.headers.get_content_type() == "image/png")
@@ -1151,17 +1171,31 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn('id="delete-btn"', html)
         self.assertIn("pendingDeletes", html)
         self.assertIn("Next step", html)
-        # ◐ good-enough-for-now lives right of the done dot; tasks defer
-        # instead of finishing, habits still count it as today's checkoff
+        # good-enough-for-now is swipe-only (no symbol button anywhere);
+        # tasks defer instead of finishing, habits count it as today's
+        # checkoff
         self.assertIn("Good enough for now", html)
         self.assertIn("goodEnoughDeferPatch", html)
         self.assertIn("deferGoodEnoughForNow", html)
+        self.assertNotIn("good-enough-btn", html)
         self.assertNotIn("good-enough-next", html)
         # schedule-for-today lives in the editor; swipes are delete/good-enough
         self.assertIn('id="schedule-today-btn"', html)
         self.assertIn("swipe-hint-inner", html)
         self.assertIn("canGoodEnough", html)
         self.assertNotIn("canSchedule", html)
+        # habits: advance checkoff kept, from-completion option removed
+        self.assertIn('id="task-allow-in-advance"', html)
+        self.assertIn("Can check off in advance", html)
+        self.assertNotIn("repeat-from-completion", html)
+        self.assertNotIn("repeat_from_completion", html)
+        # tasks: expire checkbox defaults to auto-delete
+        self.assertIn("Auto-delete when overdue", html)
+        self.assertNotIn("Disappear when overdue", html)
+        # Catppuccin dark theme + no text selection in the app chrome
+        self.assertIn("wa-dark", html)
+        self.assertIn("--ctp-base", html)
+        self.assertIn("user-select: none", html)
         self.assertIn("webawesome.loader.js", html)
         self.assertNotIn("guikit.css", html)
 

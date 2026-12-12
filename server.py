@@ -170,6 +170,33 @@ def _reschedule_expired_habit(todo, today=None):
     return True
 
 
+def _roll_forward_overdue_task(todo, today=None):
+    """Roll an overdue non-expiring task forward to today (transfer mode).
+
+    Tasks with `expire: false` are not deleted when their day passes;
+    instead both dates shift by the same delta so they land on today,
+    preserving any do->due gap. Idempotent within a day.
+    """
+    if todo.get("kind") == "event" or todo.get("repeat_days") or todo.get("done"):
+        return False
+    if todo.get("expire", True):
+        return False
+    today_iso = today or datetime.date.today().isoformat()
+    day_iso = todo.get("due") or todo.get("do")
+    if not day_iso or day_iso >= today_iso:
+        return False
+    delta = (
+        datetime.date.fromisoformat(today_iso) - datetime.date.fromisoformat(day_iso)
+    ).days
+    if delta <= 0:
+        return False
+    for key in ("do", "due"):
+        if todo.get(key):
+            todo[key] = _add_days(todo[key], delta)
+    todo["updated_at"] = time.time()
+    return True
+
+
 def _reschedule_habit(todo, interval):
     """Advance a recurring task's scheduled day (`due`, else `do`) by `interval` days."""
     today = datetime.date.today().isoformat()
@@ -180,10 +207,7 @@ def _reschedule_habit(todo, interval):
     else:
         key = "do"
     scheduled = todo.get(key) or today
-    anchor = scheduled
-    if todo.get("repeat_from_completion"):
-        anchor = max(anchor, today)
-    todo[key] = _add_days(anchor, interval)
+    todo[key] = _add_days(scheduled, interval)
     todo["done"] = False
 
 
@@ -346,6 +370,7 @@ class Store:
         except (OSError, ValueError):
             return []
         return self._normalize_all(items)
+
     @staticmethod
     def _normalize_all(items):
         ids = {t["id"] for t in items}
@@ -367,10 +392,9 @@ class Store:
                     t["repeat_days"] = clean_repeat_days(t.get("repeat_days"))
                 except ValueError:
                     t["repeat_days"] = None
-            if "repeat_from_completion" not in t:
-                t["repeat_from_completion"] = False
-            else:
-                t["repeat_from_completion"] = bool(t.get("repeat_from_completion"))
+            # repeat_from_completion retired: habits always anchor on the
+            # scheduled day; drop the legacy key when present.
+            t.pop("repeat_from_completion", None)
             if "auto_reschedule" not in t:
                 t["auto_reschedule"] = False
             else:
@@ -442,7 +466,11 @@ class Store:
                 )
             except (TypeError, ValueError):
                 t["updated_at"] = time.time()
-            for _k in ("habit_checkoffs", "habit_expired_reschedules", "habit_strength"):
+            for _k in (
+                "habit_checkoffs",
+                "habit_expired_reschedules",
+                "habit_strength",
+            ):
                 t.pop(_k, None)
         # legacy repeating tasks migrate to habits; habits are standalone
         for t in items:
@@ -468,7 +496,6 @@ class Store:
                 if target is not None and target.get("kind") in ("event", "habit"):
                     t[key] = None
         return items
-
 
     def _save(self):
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
@@ -517,6 +544,8 @@ class Store:
             for t in self.items:
                 if _reschedule_expired_habit(t):
                     changed = True
+                if _roll_forward_overdue_task(t):
+                    changed = True
             if changed:
                 self._save()
             return list(self.items)
@@ -530,7 +559,6 @@ class Store:
         parent=None,
         depends_on=None,
         repeat_days=None,
-        repeat_from_completion=False,
         auto_reschedule=False,
         allow_in_advance=False,
         start=None,
@@ -585,7 +613,6 @@ class Store:
                     "parent": None,
                     "depends_on": None,
                     "repeat_days": interval,
-                    "repeat_from_completion": bool(repeat_from_completion),
                     "auto_reschedule": bool(auto_reschedule),
                     "allow_in_advance": bool(allow_in_advance),
                     "done_at": None,
@@ -626,7 +653,6 @@ class Store:
                     "parent": None,
                     "depends_on": None,
                     "repeat_days": None,
-                    "repeat_from_completion": False,
                     "auto_reschedule": False,
                     "allow_in_advance": False,
                     "done_at": None,
@@ -663,7 +689,6 @@ class Store:
                 "parent": parent,
                 "depends_on": depends_on,
                 "repeat_days": clean_repeat_days(repeat_days),
-                "repeat_from_completion": bool(repeat_from_completion),
                 "auto_reschedule": bool(auto_reschedule),
                 "allow_in_advance": bool(allow_in_advance),
                 "done_at": None,
@@ -690,16 +715,15 @@ class Store:
                 old_kind = todo.get("kind") or "task"
                 if "kind" in fields:
                     kind_new = clean_kind(fields["kind"])
-                elif (
-                    old_kind == "task"
-                    and fields.get("repeat_days") not in (None, "")
-                ):
+                elif old_kind == "task" and fields.get("repeat_days") not in (None, ""):
                     kind_new = "habit"
                 else:
                     kind_new = old_kind
-                if kind_new == "task" and "kind" in fields and fields.get(
-                    "repeat_days"
-                ) not in (None, ""):
+                if (
+                    kind_new == "task"
+                    and "kind" in fields
+                    and fields.get("repeat_days") not in (None, "")
+                ):
                     raise ValueError("repeating items are habits: use kind=habit")
                 if kind_new == "habit":
                     if (
@@ -726,9 +750,7 @@ class Store:
                     if fields.get("finish_quality") not in (None, "") and fields.get(
                         "finish_quality"
                     ) not in ("full", "good_enough"):
-                        raise ValueError(
-                            "finish_quality must be full or good_enough"
-                        )
+                        raise ValueError("finish_quality must be full or good_enough")
                     eff_plan = clean_text_field(
                         fields["plan"]
                         if "plan" in fields
@@ -759,9 +781,6 @@ class Store:
                             "parent": None,
                             "depends_on": None,
                             "repeat_days": interval,
-                            "repeat_from_completion": _habit_bool(
-                                "repeat_from_completion"
-                            ),
                             "auto_reschedule": _habit_bool("auto_reschedule"),
                             "allow_in_advance": allow_in_advance,
                             "unscheduled_since": (
@@ -785,10 +804,7 @@ class Store:
                     if fields.get("done"):
                         scheduled = eff_due or eff_do
                         today_iso = datetime.date.today().isoformat()
-                        if (
-                            scheduled
-                            and scheduled > today_iso
-                        ):
+                        if scheduled and scheduled > today_iso and not allow_in_advance:
                             raise ValueError("cannot check off in advance")
                         _reschedule_habit(new, interval)
                     new["updated_at"] = time.time()
@@ -833,7 +849,6 @@ class Store:
                             "parent": None,
                             "depends_on": None,
                             "repeat_days": None,
-                            "repeat_from_completion": False,
                             "auto_reschedule": False,
                             "allow_in_advance": False,
                             "done_at": None,
@@ -861,10 +876,6 @@ class Store:
                     new["expire"] = bool(fields["expire"])
                 if "repeat_days" in fields:
                     new["repeat_days"] = clean_repeat_days(fields["repeat_days"])
-                if "repeat_from_completion" in fields:
-                    new["repeat_from_completion"] = bool(
-                        fields["repeat_from_completion"]
-                    )
                 if "auto_reschedule" in fields:
                     new["auto_reschedule"] = bool(fields["auto_reschedule"])
                 if "allow_in_advance" in fields:
@@ -888,9 +899,7 @@ class Store:
                         "depend on",
                     )
                 if "after_id" in fields:
-                    new["after_id"] = _after_link(
-                        self.items, tid, fields["after_id"]
-                    )
+                    new["after_id"] = _after_link(self.items, tid, fields["after_id"])
                 if "plan" in fields:
                     new["plan"] = clean_text_field(fields["plan"], 280)
                 if "done_when" in fields:
@@ -910,6 +919,7 @@ class Store:
                         if (
                             scheduled
                             and scheduled > today_iso
+                            and not new.get("allow_in_advance")
                         ):
                             raise ValueError("cannot check off in advance")
                 if habit_checkoff:
@@ -917,10 +927,10 @@ class Store:
                 elif new.get("repeat_days") and new.get("done"):
                     new["done"] = False
                 new["kind"] = "task"
+                new.pop("repeat_from_completion", None)
                 new.update(empty_event_fields())
                 if old_kind == "habit":
                     new["repeat_days"] = None
-                    new["repeat_from_completion"] = False
                     new["auto_reschedule"] = False
                     new["allow_in_advance"] = False
                 if new.get("done"):
@@ -963,7 +973,6 @@ class Store:
                     self._save()
                     return True
         return False
-
 
     def import_items(self, plain, mode="merge"):
         """Import exported items (`replace` all or `merge` by id); validate atomically."""
@@ -1106,7 +1115,6 @@ class Handler(BaseHTTPRequestHandler):
                     parent=body.get("parent"),
                     depends_on=body.get("depends_on"),
                     repeat_days=body.get("repeat_days"),
-                    repeat_from_completion=body.get("repeat_from_completion", False),
                     auto_reschedule=body.get("auto_reschedule", False),
                     allow_in_advance=body.get("allow_in_advance", False),
                     start=body.get("start"),
