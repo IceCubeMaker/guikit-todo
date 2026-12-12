@@ -102,6 +102,27 @@ def clean_label(value):
     return text[:40]
 
 
+def clean_labels(value):
+    """Clean an item's label list: accepts a list or a comma-separated
+    string (or a single legacy label), dedupes case-insensitively
+    preserving first-seen casing, caps at 10 labels."""
+    if value is None:
+        return []
+    raw = list(value) if isinstance(value, (list, tuple, set)) else [value]
+    out = []
+    seen = set()
+    for entry in raw:
+        for part in str(entry).split(","):
+            lab = clean_label(part)
+            key = lab.lower()
+            if lab and key not in seen:
+                seen.add(key)
+                out.append(lab)
+                if len(out) >= 10:
+                    return out
+    return out
+
+
 def clean_event_fields(event_date, end_date, start_time, end_time, location, notes):
     """Validate/normalize event fields. `event_date` is required."""
     event_date = clean_date(event_date)
@@ -485,7 +506,12 @@ class Store:
                 except (TypeError, ValueError):
                     t["done_at"] = time.time()
             t["done_when"] = clean_text_field(t.get("done_when"), 280)
-            t["label"] = clean_label(t.get("label"))
+            _labs = clean_labels(t.get("labels"))
+            _single = clean_label(t.get("label"))
+            if _single and _single.lower() not in {x.lower() for x in _labs}:
+                _labs.append(_single)
+            t["labels"] = _labs[:10]
+            t["label"] = t["labels"][0] if t["labels"] else ""
             if t.get("kind") == "block":
                 try:
                     t["minutes"] = clean_minutes(t.get("minutes"))
@@ -626,11 +652,13 @@ class Store:
         after_id=None,
         done_when="",
         label="",
+        labels=None,
         minutes=None,
     ):
         text = (text or "").strip()
         if not text and kind != "block":
             raise ValueError("empty text")
+        eff_labels = clean_labels(labels) if labels is not None else clean_labels(label)
         with self.lock:
             raw_kind = kind
             kind = clean_kind(kind)
@@ -677,7 +705,8 @@ class Store:
                 todo["plan"] = clean_text_field(plan, 280)
                 todo["after_id"] = None
                 todo["done_when"] = clean_text_field(done_when, 280)
-                todo["label"] = clean_label(label)
+                todo["labels"] = list(eff_labels)
+                todo["label"] = eff_labels[0] if eff_labels else ""
                 todo["finish_quality"] = None
                 self.items.append(todo)
                 self._save()
@@ -692,7 +721,7 @@ class Store:
                         "blocks cannot be a subtask, depend on a task, or be after a task"
                     )
                 block_minutes = clean_minutes(minutes)
-                block_label = clean_label(label)
+                block_label = eff_labels[0] if eff_labels else ""
                 if not block_label:
                     raise ValueError("blocks require a label")
                 block_date = clean_date(do) or clean_date(due)
@@ -729,6 +758,7 @@ class Store:
                 todo["plan"] = ""
                 todo["after_id"] = None
                 todo["done_when"] = ""
+                todo["labels"] = list(eff_labels)
                 todo["label"] = block_label
                 todo["minutes"] = block_minutes
                 todo["finish_quality"] = None
@@ -771,7 +801,8 @@ class Store:
                 todo["plan"] = ""
                 todo["after_id"] = None
                 todo["done_when"] = ""
-                todo["label"] = clean_label(label)
+                todo["labels"] = list(eff_labels)
+                todo["label"] = eff_labels[0] if eff_labels else ""
                 todo["finish_quality"] = None
                 self.items.append(todo)
                 self._save()
@@ -808,7 +839,8 @@ class Store:
             todo["plan"] = clean_text_field(plan, 280)
             todo["after_id"] = after_id
             todo["done_when"] = clean_text_field(done_when, 280)
-            todo["label"] = clean_label(label)
+            todo["labels"] = list(eff_labels)
+            todo["label"] = eff_labels[0] if eff_labels else ""
             todo["finish_quality"] = None
             self.items.append(todo)
             self._save()
@@ -874,9 +906,16 @@ class Store:
                         else (todo.get("done_when") if old_kind == "habit" else ""),
                         280,
                     )
-                    eff_label = clean_label(
-                        fields["label"] if "label" in fields else todo.get("label")
-                    )
+                    if "labels" in fields:
+                        eff_labels = clean_labels(fields["labels"])
+                    elif "label" in fields:
+                        eff_labels = clean_labels(fields["label"])
+                    else:
+                        eff_labels = clean_labels(
+                            todo.get("labels")
+                            if todo.get("labels") is not None
+                            else todo.get("label")
+                        )
                     eff_do = clean_date(
                         fields["do"] if "do" in fields else todo.get("do")
                     )
@@ -912,7 +951,8 @@ class Store:
                             "plan": eff_plan,
                             "after_id": None,
                             "done_when": eff_done_when,
-                            "label": eff_label,
+                            "labels": eff_labels,
+                            "label": eff_labels[0] if eff_labels else "",
                             "finish_quality": None,
                         }
                     )
@@ -944,10 +984,17 @@ class Store:
                         if "minutes" in fields
                         else todo.get("minutes")
                     )
-                    eff_label = clean_label(
-                        fields["label"] if "label" in fields else todo.get("label")
-                    )
-                    if not eff_label:
+                    if "labels" in fields:
+                        eff_labels = clean_labels(fields["labels"])
+                    elif "label" in fields:
+                        eff_labels = clean_labels(fields["label"])
+                    else:
+                        eff_labels = clean_labels(
+                            todo.get("labels")
+                            if todo.get("labels") is not None
+                            else todo.get("label")
+                        )
+                    if not eff_labels:
                         raise ValueError("blocks require a label")
                     if "do" in fields:
                         eff_do = clean_date(fields["do"])
@@ -990,7 +1037,8 @@ class Store:
                             "unscheduled_since": None,
                         }
                     )
-                    new["label"] = eff_label
+                    new["labels"] = eff_labels
+                    new["label"] = eff_labels[0] if eff_labels else ""
                     new["minutes"] = eff_minutes
                     new["start_time"] = eff_start
                     new["updated_at"] = time.time()
@@ -1046,9 +1094,17 @@ class Store:
                         }
                     )
                     new.pop("minutes", None)
-                    new["label"] = clean_label(
-                        fields["label"] if "label" in fields else todo.get("label")
-                    )
+                    if "labels" in fields:
+                        new["labels"] = clean_labels(fields["labels"])
+                    elif "label" in fields:
+                        new["labels"] = clean_labels(fields["label"])
+                    else:
+                        new["labels"] = clean_labels(
+                            todo.get("labels")
+                            if todo.get("labels") is not None
+                            else todo.get("label")
+                        )
+                    new["label"] = new["labels"][0] if new["labels"] else ""
                     new["updated_at"] = time.time()
                     todo.clear()
                     todo.update(new)
@@ -1094,8 +1150,16 @@ class Store:
                     new["plan"] = clean_text_field(fields["plan"], 280)
                 if "done_when" in fields:
                     new["done_when"] = clean_text_field(fields["done_when"], 280)
-                if "label" in fields:
-                    new["label"] = clean_label(fields["label"])
+                if "labels" in fields:
+                    new["labels"] = clean_labels(fields["labels"])
+                elif "label" in fields:
+                    new["labels"] = clean_labels(fields["label"])
+                new["labels"] = clean_labels(
+                    new.get("labels")
+                    if new.get("labels") is not None
+                    else new.get("label")
+                )
+                new["label"] = new["labels"][0] if new["labels"] else ""
                 if fields.get("finish_quality") not in (None, "") and fields.get(
                     "finish_quality"
                 ) not in ("full", "good_enough"):
@@ -1166,6 +1230,67 @@ class Store:
                     self._save()
                     return True
         return False
+
+    def rename_label(self, old, new):
+        """Rename a label on every item (case-insensitive match)."""
+        old_clean = clean_label(old)
+        new_clean = clean_label(new)
+        if not old_clean:
+            raise ValueError("label required")
+        if not new_clean:
+            raise ValueError("new label required")
+        old_key = old_clean.lower()
+        changed = 0
+        with self.lock:
+            for t in self.items:
+                labs = clean_labels(t.get("labels") or t.get("label"))
+                if old_key not in {x.lower() for x in labs}:
+                    continue
+                replaced = []
+                seen = set()
+                for lab in labs:
+                    cand = new_clean if lab.lower() == old_key else lab
+                    if cand.lower() in seen:
+                        continue
+                    seen.add(cand.lower())
+                    replaced.append(cand)
+                t["labels"] = replaced[:10]
+                t["label"] = t["labels"][0] if t["labels"] else ""
+                t["updated_at"] = time.time()
+                changed += 1
+            if changed:
+                self._save()
+        return changed
+
+    def remove_label(self, label):
+        """Remove a label from every item. Blocks left label-less are
+        deleted (a block is a session for its label). Returns
+        (items_changed, blocks_removed)."""
+        key = clean_label(label).lower()
+        if not key:
+            raise ValueError("label required")
+        changed = 0
+        blocks_removed = 0
+        with self.lock:
+            kept = []
+            for t in self.items:
+                labs = clean_labels(t.get("labels") or t.get("label"))
+                if key not in {x.lower() for x in labs}:
+                    kept.append(t)
+                    continue
+                remaining = [x for x in labs if x.lower() != key]
+                if t.get("kind") == "block" and not remaining:
+                    blocks_removed += 1
+                    continue
+                t["labels"] = remaining
+                t["label"] = remaining[0] if remaining else ""
+                t["updated_at"] = time.time()
+                changed += 1
+                kept.append(t)
+            if changed or blocks_removed:
+                self.items = kept
+                self._save()
+        return changed, blocks_removed
 
     def import_items(self, plain, mode="merge"):
         """Import exported items (`replace` all or `merge` by id); validate atomically."""
@@ -1297,6 +1422,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(
                 {"imported": count, "mode": body.get("mode", "merge")}, 200
             )
+        if path == "/api/labels/rename":
+            body = self._body()
+            try:
+                changed = self.store.rename_label(body.get("from"), body.get("to"))
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
+            return self._json({"renamed": changed}, 200)
+        if path == "/api/labels/remove":
+            body = self._body()
+            try:
+                changed, blocks_removed = self.store.remove_label(body.get("label"))
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
+            return self._json(
+                {"removed": changed, "blocks_removed": blocks_removed}, 200
+            )
         if path == "/api/todos":
             body = self._body()
             try:
@@ -1322,6 +1463,7 @@ class Handler(BaseHTTPRequestHandler):
                     after_id=body.get("after_id"),
                     done_when=body.get("done_when"),
                     label=body.get("label"),
+                    labels=body.get("labels"),
                     minutes=body.get("minutes"),
                 )
             except ValueError as exc:

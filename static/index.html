@@ -669,9 +669,84 @@
       .label-tag {
         display: inline-block;
         margin-left: 2px;
+        padding: 0;
+        border: 0;
+        background: none;
         color: var(--gk-accent2);
+        font: inherit;
         font-size: 11.5px;
         vertical-align: 1px;
+        cursor: pointer;
+      }
+      .label-tag:hover {
+        text-decoration: underline;
+      }
+      .label-filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--gk-accent2);
+        font-weight: 600;
+      }
+      .label-filter-bar[hidden] {
+        display: none;
+      }
+      .labels-scrim {
+        z-index: 44;
+      }
+      .labels-sheet {
+        z-index: 45;
+      }
+      .labels-sheet[hidden] {
+        display: none;
+      }
+      .labels-inner {
+        max-height: 72vh;
+        overflow-y: auto;
+      }
+      .labels-title {
+        font-size: calc(16px * var(--gk-font-k, 1));
+        font-weight: 650;
+        padding: 2px 0 8px;
+      }
+      .labels-empty {
+        color: var(--gk-dim);
+        padding: 12px 4px 20px;
+        font-size: calc(13px * var(--gk-font-k, 1));
+      }
+      .label-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 9px 2px;
+        border-bottom: 1px solid rgba(205, 214, 244, 0.09);
+      }
+      .label-name {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--gk-fg);
+        font: inherit;
+        font-weight: 600;
+        text-align: left;
+        cursor: pointer;
+      }
+      .label-name:hover {
+        color: var(--gk-accent2);
+      }
+      .label-count {
+        color: var(--gk-dim);
+        font-size: calc(12.5px * var(--gk-font-k, 1));
+        font-variant-numeric: tabular-nums;
+      }
+      .label-rename-input {
+        flex: 1;
+        min-width: 0;
+      }
+      .label-danger {
+        color: var(--ctp-red) !important;
       }
       .block-bullet {
         color: var(--gk-accent2);
@@ -914,6 +989,17 @@
         </div>
         <div class="head-actions">
           <wa-button
+            id="labels-btn"
+            type="button"
+            appearance="plain"
+            variant="neutral"
+            size="s"
+            aria-label="Labels"
+            title="Labels"
+          >
+            <wa-icon name="tag"></wa-icon><span class="sym-text">Labels</span>
+          </wa-button>
+          <wa-button
             id="export-btn"
             type="button"
             appearance="plain"
@@ -944,6 +1030,19 @@
             hidden
           />
         </div>
+      </div>
+      <div id="label-filter-bar" class="label-filter-bar" hidden>
+        <span id="label-filter-name"></span>
+        <wa-button
+          id="label-filter-clear"
+          type="button"
+          size="s"
+          appearance="plain"
+          variant="neutral"
+          aria-label="Clear label filter"
+          title="Clear label filter"
+          >✕ Clear</wa-button
+        >
       </div>
 
       <div id="list" aria-live="polite">
@@ -1268,13 +1367,14 @@
           <div id="label-field">
             <label class="dfield"
               ><span class="field-label"
-                ><span class="sym-text">Label</span></span
+                ><span class="sym-text">Labels</span></span
               ><wa-input
                 class="field"
                 id="task-label"
-                placeholder="Optional, e.g. home"
+                placeholder="Optional, comma-separated, e.g. home, garden"
               ></wa-input
-            ></label>
+              ><small>Separate multiple labels with commas</small></label
+            >
           </div>
           <div class="sheet-actions">
             <wa-button
@@ -1293,6 +1393,25 @@
           </div>
         </div>
       </form>
+    </div>
+
+    <div class="scrim labels-scrim" id="labels-scrim" hidden></div>
+    <div class="sheet labels-sheet" id="labels-sheet" hidden>
+      <div class="sheet-inner labels-inner">
+        <wa-button
+          id="labels-close"
+          class="sheet-close"
+          type="button"
+          appearance="plain"
+          variant="neutral"
+          size="s"
+          aria-label="Close labels"
+          title="Close"
+        >
+          ✕
+        </wa-button>
+        <div id="labels-list"></div>
+      </div>
     </div>
 
     <script>
@@ -1544,14 +1663,201 @@
             .replace(/\s+/g, " ");
         }
 
+        function labelsOf(t) {
+          var raw =
+            t && Array.isArray(t.labels) && t.labels.length
+              ? t.labels
+              : t && t.label
+                ? [t.label]
+                : [];
+          var out = [],
+            seen = {};
+          raw.forEach(function (v) {
+            String(v)
+              .split(",")
+              .forEach(function (part) {
+                var l = cleanLabel(part);
+                var k = l.toLowerCase();
+                if (l && !seen[k]) {
+                  seen[k] = true;
+                  out.push(l);
+                }
+              });
+          });
+          return out;
+        }
+
+        function labelKeysOf(t) {
+          return labelsOf(t).map(function (l) {
+            return l.toLowerCase();
+          });
+        }
+
         function labelKey(t) {
-          var l = cleanLabel(t && t.label);
-          return l ? l.toLowerCase() : null;
+          var ks = labelKeysOf(t);
+          return ks.length ? ks[0] : null;
+        }
+
+        function parseLabelsInput() {
+          return labelsOf({ labels: [labelEl.value] });
         }
 
         function labelTagHTML(t) {
-          var l = cleanLabel(t && t.label);
-          return l ? '<span class="label-tag">#' + esc(l) + "</span>" : "";
+          return labelsOf(t)
+            .map(function (l) {
+              return (
+                '<button type="button" class="label-tag" data-open-label="' +
+                esc(l.toLowerCase()) +
+                '" title="Show tasks with #' +
+                esc(l) +
+                '">#' +
+                esc(l) +
+                "</button>"
+              );
+            })
+            .join("");
+        }
+
+        function labelStats() {
+          var byKey = {};
+          todos.forEach(function (t) {
+            labelsOf(t).forEach(function (l) {
+              var k = l.toLowerCase();
+              var e =
+                byKey[k] ||
+                (byKey[k] = { key: k, casings: {}, open: 0, name: l });
+              e.casings[l] = (e.casings[l] || 0) + 1;
+              if (!t.done) e.open++;
+            });
+          });
+          return Object.keys(byKey)
+            .map(function (k) {
+              var e = byKey[k],
+                best = e.name,
+                bestN = -1;
+              Object.keys(e.casings).forEach(function (c) {
+                if (e.casings[c] > bestN) {
+                  bestN = e.casings[c];
+                  best = c;
+                }
+              });
+              e.name = best;
+              return e;
+            })
+            .sort(function (a, b) {
+              return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+            });
+        }
+
+        function subtreeHasLabel(t) {
+          if (!labelFilter) return false;
+          if (labelKeysOf(t).indexOf(labelFilter.key) !== -1) return true;
+          return childrenOf(t.id).some(subtreeHasLabel);
+        }
+
+        function applyLabelFilter(key, name) {
+          labelFilter = { key: key, name: name || key };
+          closeLabelsPanel();
+          render();
+          window.scrollTo(0, 0);
+        }
+
+        function clearLabelFilter() {
+          labelFilter = null;
+          render();
+        }
+
+        function updateLabelFilterBar() {
+          var bar = $("label-filter-bar");
+          if (!bar) return;
+          bar.hidden = !labelFilter;
+          if (labelFilter)
+            $("label-filter-name").textContent = "#" + labelFilter.name;
+        }
+
+        function openLabelsPanel() {
+          $("labels-sheet").hidden = false;
+          $("labels-scrim").hidden = false;
+          renderLabelsPanel();
+        }
+
+        function closeLabelsPanel() {
+          var s = $("labels-sheet"),
+            c = $("labels-scrim");
+          if (s) s.hidden = true;
+          if (c) c.hidden = true;
+          renamingLabel = null;
+          confirmingRemoveLabel = null;
+        }
+
+        function refreshTodosThen(fn) {
+          api("GET", "/api/todos")
+            .then(function (data) {
+              todos = data;
+              render();
+              if (fn) fn();
+            })
+            .catch(function () {
+              toast("Could not refresh");
+            });
+        }
+
+        function renderLabelsPanel() {
+          var host = $("labels-list");
+          if (!host) return;
+          var stats = labelStats();
+          if (!stats.length) {
+            host.innerHTML =
+              '<div class="labels-title">Labels</div><div class="labels-empty">No labels yet. Add one in a task\u2019s editor.</div>';
+            return;
+          }
+          host.innerHTML =
+            '<div class="labels-title">Labels</div>' +
+            stats
+              .map(function (e) {
+                if (renamingLabel === e.key) {
+                  return (
+                    '<div class="label-row"><wa-input class="label-rename-input" data-label-rename-input value="' +
+                    esc(e.name) +
+                    '" aria-label="New label name"></wa-input>' +
+                    '<wa-button size="s" appearance="plain" variant="neutral" data-label-rename-save="' +
+                    esc(e.key) +
+                    '">Save</wa-button>' +
+                    '<wa-button size="s" appearance="plain" variant="neutral" data-label-rename-cancel>Cancel</wa-button></div>'
+                  );
+                }
+                var confirming = confirmingRemoveLabel === e.key;
+                return (
+                  '<div class="label-row"><button type="button" class="label-name" data-open-label="' +
+                  esc(e.key) +
+                  '" title="Show tasks with #' +
+                  esc(e.name) +
+                  '">#' +
+                  esc(e.name) +
+                  '</button><span class="label-count">' +
+                  e.open +
+                  (e.open === 1 ? " task" : " tasks") +
+                  "</span>" +
+                  (confirming
+                    ? '<wa-button class="label-danger" size="s" appearance="plain" variant="danger" data-label-remove-confirm="' +
+                      esc(e.key) +
+                      '">Remove everywhere?</wa-button><wa-button size="s" appearance="plain" variant="neutral" data-label-remove-cancel>Keep</wa-button>'
+                    : '<wa-button size="s" appearance="plain" variant="neutral" data-label-rename-start="' +
+                      esc(e.key) +
+                      '">Rename</wa-button><wa-button class="label-danger" size="s" appearance="plain" variant="neutral" data-label-remove-start="' +
+                      esc(e.key) +
+                      '">Delete</wa-button>') +
+                  "</div>"
+                );
+              })
+              .join("") +
+            '<div class="labels-empty">Tap a label to filter the list to its tasks.</div>';
+          var inp = host.querySelector("[data-label-rename-input]");
+          if (inp) {
+            inp.focus();
+            var si = inp.shadowRoot && inp.shadowRoot.querySelector("input");
+            if (si) si.select();
+          }
         }
 
         function bucket(t) {
@@ -1587,6 +1893,9 @@
 
         // ── rendering ─────────────────────────────────────────────────────
         var expandedBlocks = {};
+        var labelFilter = null; // {key, name} while filtering by a label
+        var renamingLabel = null; // label key being renamed in the panel
+        var confirmingRemoveLabel = null; // label key awaiting delete confirm
         var visibleTodos = [];
         var renderedStartBlockedIds = "";
         var searchQuery = "";
@@ -1598,7 +1907,7 @@
 
         function matchesQuery(t) {
           if (!searchQuery) return true;
-          var hay = [t.text, t.label, t.location, t.notes]
+          var hay = [t.text, labelsOf(t).join(" "), t.location, t.notes]
             .filter(Boolean)
             .join(" ")
             .toLowerCase();
@@ -1851,17 +2160,16 @@
         // the block's label, soonest first (dates only order them; the
         // block itself is what brings them into today).
         function blockMatches(b) {
-          var lk = labelKey(b);
-          if (!lk) return [];
+          var bKeys = labelKeysOf(b);
+          if (!bKeys.length) return [];
           return todos
             .filter(function (t) {
-              return (
-                !t.done &&
-                !isEvent(t) &&
-                !isBlock(t) &&
-                labelKey(t) === lk &&
-                !parentOfVisible(t)
-              );
+              if (t.done || isEvent(t) || isBlock(t) || parentOfVisible(t))
+                return false;
+              var tKeys = labelKeysOf(t);
+              return bKeys.some(function (k) {
+                return tKeys.indexOf(k) !== -1;
+              });
             })
             .sort(function (a, c) {
               var da = parseDate(displayDate(a)),
@@ -2128,6 +2436,7 @@
           renderedCount = visible.length;
           renderedStartBlockedIds = startBlockedIds();
           renderedUnscheduledLabels = unscheduledLabels();
+          updateLabelFilterBar();
 
           if (!visible.length) {
             listEl.innerHTML =
@@ -2164,11 +2473,34 @@
               return subtreeMatches(t);
             });
           }
-          if (searchQuery && !roots.length && !finishedRoots.length) {
+          if (labelFilter) {
+            roots = roots.filter(function (t) {
+              return subtreeHasLabel(t);
+            });
+            finishedRoots = finishedRoots.filter(function (t) {
+              return subtreeHasLabel(t);
+            });
+          }
+          if (
+            (searchQuery || labelFilter) &&
+            !roots.length &&
+            !finishedRoots.length
+          ) {
+            var why = [];
+            if (searchQuery)
+              why.push("\u201c" + esc(searchEl.value.trim()) + "\u201d");
+            if (labelFilter) why.push("#" + esc(labelFilter.name));
             listEl.innerHTML =
-              '<div class="empty"><span>⌕</span><b>No matches</b><small>Nothing matches “' +
-              esc(searchEl.value.trim()) +
-              '”.</small><wa-button id="clear-search" type="button" size="s" appearance="outlined" variant="neutral">Clear search</wa-button></div>';
+              '<div class="empty"><span>⌕</span><b>No matches</b><small>Nothing matches ' +
+              why.join(" and ") +
+              ".</small>" +
+              (searchQuery
+                ? '<wa-button id="clear-search" type="button" size="s" appearance="outlined" variant="neutral">Clear search</wa-button>'
+                : "") +
+              (labelFilter
+                ? '<wa-button type="button" size="s" appearance="outlined" variant="neutral" data-clear-label-filter>Show everything</wa-button>'
+                : "") +
+              "</div>";
             return;
           }
           var farLabelCounts = {},
@@ -2179,19 +2511,28 @@
             if (!s) return;
             var d = dayDelta(s);
             if (d === null || d < FAR_LABEL_MIN_DAYS) return;
-            var lk0 = labelKey(t);
-            if (!lk0) return;
-            farLabelCounts[lk0] = (farLabelCounts[lk0] || 0) + 1;
-            if (!farLabelNames[lk0]) farLabelNames[lk0] = cleanLabel(t.label);
-            if (farLabelMin[lk0] === undefined || d < farLabelMin[lk0])
-              farLabelMin[lk0] = d;
+            labelsOf(t).forEach(function (lab) {
+              var lk0 = lab.toLowerCase();
+              farLabelCounts[lk0] = (farLabelCounts[lk0] || 0) + 1;
+              if (!farLabelNames[lk0]) farLabelNames[lk0] = lab;
+              if (farLabelMin[lk0] === undefined || d < farLabelMin[lk0])
+                farLabelMin[lk0] = d;
+            });
           });
           roots.forEach(function (t) {
             var b = bucket(t);
-            var lk = labelKey(t);
-            if (lk && farLabelCounts[lk] > 2) {
-              var bs = displayDate(t);
-              if (bs && dayDelta(bs) >= FAR_LABEL_MIN_DAYS) {
+            var bs = displayDate(t);
+            if (bs && dayDelta(bs) >= FAR_LABEL_MIN_DAYS) {
+              // first of the item's labels that qualifies (3+) wins
+              var lk = null;
+              var keys = labelKeysOf(t);
+              for (var i = 0; i < keys.length; i++) {
+                if (farLabelCounts[keys[i]] > 2) {
+                  lk = keys[i];
+                  break;
+                }
+              }
+              if (lk) {
                 b = {
                   key: "label:" + lk,
                   label: "#" + farLabelNames[lk],
@@ -2205,7 +2546,7 @@
             }
             groups[b.key].items.push(t);
           });
-          if (!searchQuery && !groups["today"]) {
+          if (!searchQuery && !labelFilter && !groups["today"]) {
             groups["today"] = { label: "Today", order: -1e9, items: [] };
             order.push("today");
           }
@@ -2251,7 +2592,7 @@
                 return ta - tb || a.created - b.created;
               });
               var progressHTML = "";
-              if (key === "today" && !searchQuery) {
+              if (key === "today" && !searchQuery && !labelFilter) {
                 var todayRoots = visible.filter(function (t) {
                   if (isEvent(t) || isHabit(t) || isBlock(t)) return false;
                   if (bucket(t).key !== "today") return false;
@@ -2356,7 +2697,7 @@
               "</div></div>";
           }
           var slotHTML = "";
-          if (!searchQuery) {
+          if (!searchQuery && !labelFilter) {
             var candidate = nextCandidate();
             if (candidate) {
               slotHTML =
@@ -2769,7 +3110,7 @@
           );
           planEl.value = (t && t.plan) || "";
           doneWhenEl.value = (t && t.done_when) || "";
-          labelEl.value = (t && t.label) || "";
+          labelEl.value = t ? labelsOf(t).join(", ") : "";
           scheduleTodayBtn.hidden = !t || t.done;
           var afterBlocked = selfId ? reachable(selfId, "after_id") : {};
           afterPicker.setContext(
@@ -2800,7 +3141,7 @@
 
         function blockText(text) {
           var mins = Number(blockMinutesEl.value);
-          var lab = cleanLabel(labelEl.value);
+          var lab = parseLabelsInput()[0] || "";
           var generated =
             (mins ? mins + " min - " : "") + (lab ? "#" + lab : "block");
           var t = (text || "").trim();
@@ -2819,7 +3160,7 @@
                 allow_in_advance: allowInAdvanceEl.checked,
                 plan: planEl.value.trim(),
                 done_when: doneWhenEl.value.trim(),
-                label: labelEl.value.trim(),
+                labels: parseLabelsInput(),
               }
             : composerKind === "block"
               ? {
@@ -2829,7 +3170,7 @@
                   due: null,
                   minutes: Number(blockMinutesEl.value),
                   start_time: blockStartEl.value || null,
-                  label: labelEl.value.trim(),
+                  labels: parseLabelsInput(),
                 }
               : composerKind === "event"
                 ? {
@@ -2841,7 +3182,7 @@
                     end_time: eventEndTimeEl.value || null,
                     location: locationEl.value.trim(),
                     notes: notesEl.value.trim(),
-                    label: labelEl.value.trim(),
+                    labels: parseLabelsInput(),
                   }
                 : {
                     text: text,
@@ -2855,7 +3196,7 @@
                     plan: planEl.value.trim(),
                     after_id: afterPicker.value || null,
                     done_when: doneWhenEl.value.trim(),
-                    label: labelEl.value.trim(),
+                    labels: parseLabelsInput(),
                   };
         }
 
@@ -2889,7 +3230,7 @@
               blockMinutesEl.focus();
               return;
             }
-            if (!cleanLabel(labelEl.value)) {
+            if (!parseLabelsInput().length) {
               toast("Pick a label for this block");
               labelEl.focus();
               return;
@@ -2949,7 +3290,7 @@
               blockMinutesEl.focus();
               return;
             }
-            if (!cleanLabel(labelEl.value)) {
+            if (!parseLabelsInput().length) {
               toast("Pick a label for this block");
               labelEl.focus();
               return;
@@ -3017,6 +3358,109 @@
         );
         sheet.addEventListener("touchend", function () {
           touchY = null;
+        });
+
+        // ── labels panel: list, rename, remove, tap-to-filter ───────────
+        $("labels-btn").addEventListener("click", openLabelsPanel);
+        $("labels-close").addEventListener("click", closeLabelsPanel);
+        $("labels-scrim").addEventListener("click", closeLabelsPanel);
+        $("label-filter-clear").addEventListener("click", clearLabelFilter);
+        $("labels-sheet").addEventListener("click", function (e) {
+          var openEl = e.target.closest("[data-open-label]");
+          if (openEl) {
+            var ok = openEl.getAttribute("data-open-label");
+            var ost = labelStats().find(function (s) {
+              return s.key === ok;
+            });
+            applyLabelFilter(ok, ost ? ost.name : ok);
+            return;
+          }
+          var renStart = e.target.closest("[data-label-rename-start]");
+          if (renStart) {
+            renamingLabel = renStart.getAttribute("data-label-rename-start");
+            confirmingRemoveLabel = null;
+            renderLabelsPanel();
+            return;
+          }
+          if (e.target.closest("[data-label-rename-cancel]")) {
+            renamingLabel = null;
+            renderLabelsPanel();
+            return;
+          }
+          var renSave = e.target.closest("[data-label-rename-save]");
+          if (renSave) {
+            var rkey = renSave.getAttribute("data-label-rename-save");
+            var row = renSave.closest(".label-row");
+            var inp = row ? row.querySelector("wa-input") : null;
+            var newName = inp ? cleanLabel(inp.value) : "";
+            if (!newName) {
+              toast("Label name is empty");
+              return;
+            }
+            api("POST", "/api/labels/rename", { from: rkey, to: newName })
+              .then(function () {
+                renamingLabel = null;
+                if (labelFilter && labelFilter.key === rkey)
+                  labelFilter = {
+                    key: newName.toLowerCase(),
+                    name: newName,
+                  };
+                refreshTodosThen(function () {
+                  renderLabelsPanel();
+                  toast("#" + newName + " saved");
+                });
+              })
+              .catch(function (err) {
+                toast((err && err.error) || "Could not rename label");
+              });
+            return;
+          }
+          var remStart = e.target.closest("[data-label-remove-start]");
+          if (remStart) {
+            confirmingRemoveLabel = remStart.getAttribute(
+              "data-label-remove-start",
+            );
+            renamingLabel = null;
+            renderLabelsPanel();
+            return;
+          }
+          if (e.target.closest("[data-label-remove-cancel]")) {
+            confirmingRemoveLabel = null;
+            renderLabelsPanel();
+            return;
+          }
+          var remConfirm = e.target.closest("[data-label-remove-confirm]");
+          if (remConfirm) {
+            var rmKey = remConfirm.getAttribute("data-label-remove-confirm");
+            api("POST", "/api/labels/remove", { label: rmKey })
+              .then(function (res) {
+                confirmingRemoveLabel = null;
+                if (labelFilter && labelFilter.key === rmKey)
+                  labelFilter = null;
+                refreshTodosThen(function () {
+                  renderLabelsPanel();
+                  toast(
+                    "Label removed" +
+                      (res && res.blocks_removed
+                        ? " (" + res.blocks_removed + " block(s) removed)"
+                        : ""),
+                  );
+                });
+              })
+              .catch(function (err) {
+                toast((err && err.error) || "Could not remove label");
+              });
+            return;
+          }
+        });
+        $("labels-sheet").addEventListener("keydown", function (e) {
+          if (e.key !== "Enter") return;
+          var inp = e.target.closest("[data-label-rename-input]");
+          if (!inp) return;
+          e.preventDefault();
+          var row = inp.closest(".label-row");
+          var save = row ? row.querySelector("[data-label-rename-save]") : null;
+          if (save) save.click();
         });
 
         // ── export / import (JSON backup, local/sync transfer format) ─────
@@ -3384,6 +3828,19 @@
             if (expandedBlocks[bid]) delete expandedBlocks[bid];
             else expandedBlocks[bid] = true;
             render();
+            return;
+          }
+          var openLabelEl = e.target.closest("[data-open-label]");
+          if (openLabelEl) {
+            var lk = openLabelEl.getAttribute("data-open-label");
+            var st = labelStats().find(function (s) {
+              return s.key === lk;
+            });
+            applyLabelFilter(lk, st ? st.name : lk);
+            return;
+          }
+          if (e.target.closest("[data-clear-label-filter]")) {
+            clearLabelFilter();
             return;
           }
           var dotBtn = e.target.closest(".dot-check");

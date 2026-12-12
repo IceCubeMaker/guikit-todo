@@ -967,7 +967,7 @@ class ApiTest(unittest.TestCase):
         self.assertIn("512x512", sizes)
         with urllib.request.urlopen(self.base + "/sw.js") as r:
             self.assertEqual(r.status, 200)
-            self.assertIn("guikit-todo-v9", r.read().decode())
+            self.assertIn("guikit-todo-v10", r.read().decode())
         with urllib.request.urlopen(self.base + "/icons/icon-192.png") as r:
             self.assertEqual(r.status, 200)
             self.assertTrue(r.headers.get_content_type() == "image/png")
@@ -1231,6 +1231,7 @@ class ApiTest(unittest.TestCase):
             "POST", "/api/todos", {"text": "x", "label": "  #Home   Office  "}
         )
         self.assertEqual(t["label"], "Home Office")
+        self.assertEqual(t["labels"], ["Home Office"])
         _, u = self.call("PATCH", "/api/todos/" + t["id"], {"label": "garden"})
         self.assertEqual(u["label"], "garden")
         _, cleared = self.call("PATCH", "/api/todos/" + t["id"], {"label": " # "})
@@ -1255,6 +1256,64 @@ class ApiTest(unittest.TestCase):
             },
         )
         self.assertEqual(event["label"], "Family")
+
+    def test_multiple_labels_and_rename_remove(self):
+        _, t = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "x", "labels": ["#Home", "garden", "HOME", ""]},
+        )
+        self.assertEqual(t["labels"], ["Home", "garden"])
+        self.assertEqual(t["label"], "Home")
+        # comma-separated string via legacy label field also splits
+        _, u = self.call("PATCH", "/api/todos/" + t["id"], {"label": "work, urgent"})
+        self.assertEqual(u["labels"], ["work", "urgent"])
+        # labels list takes precedence when both are sent
+        _, u2 = self.call(
+            "PATCH",
+            "/api/todos/" + t["id"],
+            {"labels": ["only"], "label": "ignored"},
+        )
+        self.assertEqual(u2["labels"], ["only"])
+        self.assertEqual(u2["label"], "only")
+        # rename applies everywhere, deduping if the target already exists
+        _, other = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "y", "labels": ["only", "house"]},
+        )
+        status, res = self.call(
+            "POST", "/api/labels/rename", {"from": "ONLY", "to": "house"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(res["renamed"], 2)
+        _, items = self.call("GET", "/api/todos")
+        by_text = {x["text"]: x for x in items}
+        self.assertEqual(by_text["x"]["labels"], ["house"])
+        self.assertEqual(by_text["y"]["labels"], ["house"])
+        # empty rename target rejected
+        self.assertEqual(
+            self.call("POST", "/api/labels/rename", {"from": "house", "to": " # "})[0],
+            400,
+        )
+        # remove strips the label; a block left label-less is deleted
+        _, block = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "kind": "block",
+                "do": datetime.date.today().isoformat(),
+                "minutes": 30,
+                "labels": ["house"],
+            },
+        )
+        status, res = self.call("POST", "/api/labels/remove", {"label": "House"})
+        self.assertEqual(status, 200)
+        self.assertEqual(res["blocks_removed"], 1)
+        _, items = self.call("GET", "/api/todos")
+        texts = [x["text"] for x in items]
+        self.assertNotIn(block["text"], texts)
+        self.assertEqual(items[[x["text"] for x in items].index("x")]["labels"], [])
 
     def test_future_start_exempts_unscheduled_expiry(self):
         today = datetime.date.today()
@@ -1349,6 +1408,13 @@ class ApiTest(unittest.TestCase):
         self.assertIn('id="task-block-minutes"', html)
         self.assertIn("blockMatches", html)
         self.assertIn("data-block-toggle", html)
+        # labels panel + label filtering + multi-label editor parsing
+        self.assertIn('id="labels-btn"', html)
+        self.assertIn('id="labels-sheet"', html)
+        self.assertIn("data-open-label", html)
+        self.assertIn('id="label-filter-bar"', html)
+        self.assertIn("parseLabelsInput", html)
+        self.assertIn("/api/labels/rename", html)
         self.assertIn("webawesome.loader.js", html)
         self.assertNotIn("guikit.css", html)
 
