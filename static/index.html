@@ -2781,7 +2781,7 @@
         });
 
         // ── list interactions ─────────────────────────────────────────────
-        function setTaskDone(t, done, quality) {
+        function setTaskDone(t, done) {
           if (!t) return;
           if (
             done &&
@@ -2804,9 +2804,7 @@
           }
           t.done = done;
           render();
-          var patchBody = { done: done };
-          if (done && quality) patchBody.finish_quality = quality;
-          api("PATCH", "/api/todos/" + t.id, patchBody)
+          api("PATCH", "/api/todos/" + t.id, { done: done })
             .then(function (updated) {
               if (updated) Object.assign(t, updated);
               render();
@@ -3032,8 +3030,7 @@
             var swipeItem = todos.find(function (x) {
               return x.id === st.id;
             });
-            if (swipeItem && isHabit(swipeItem))
-              setTaskDone(swipeItem, true, "good_enough");
+            if (swipeItem && isHabit(swipeItem)) setTaskDone(swipeItem, true);
             else deferGoodEnoughForNow(swipeItem);
           } else {
             resetSwipe();

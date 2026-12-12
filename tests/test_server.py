@@ -967,7 +967,7 @@ class ApiTest(unittest.TestCase):
         self.assertIn("512x512", sizes)
         with urllib.request.urlopen(self.base + "/sw.js") as r:
             self.assertEqual(r.status, 200)
-            self.assertIn("guikit-todo-v5", r.read().decode())
+            self.assertIn("guikit-todo-v6", r.read().decode())
         with urllib.request.urlopen(self.base + "/icons/icon-192.png") as r:
             self.assertEqual(r.status, 200)
             self.assertTrue(r.headers.get_content_type() == "image/png")
@@ -1179,6 +1179,8 @@ class ApiTest(unittest.TestCase):
         self.assertIn("deferGoodEnoughForNow", html)
         self.assertNotIn("good-enough-btn", html)
         self.assertNotIn("good-enough-next", html)
+        self.assertNotIn("circle-half-stroke", html)
+        self.assertNotIn("good_enough", html)
         # schedule-for-today lives in the editor; swipes are delete/good-enough
         self.assertIn('id="schedule-today-btn"', html)
         self.assertIn("swipe-hint-inner", html)
