@@ -1151,6 +1151,17 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn('id="delete-btn"', html)
         self.assertIn("pendingDeletes", html)
         self.assertIn("Next step", html)
+        # ◐ good-enough-for-now lives right of the done dot; tasks defer
+        # instead of finishing, habits still count it as today's checkoff
+        self.assertIn("Good enough for now", html)
+        self.assertIn("goodEnoughDeferPatch", html)
+        self.assertIn("deferGoodEnoughForNow", html)
+        self.assertNotIn("good-enough-next", html)
+        # schedule-for-today lives in the editor; swipes are delete/good-enough
+        self.assertIn('id="schedule-today-btn"', html)
+        self.assertIn("swipe-hint-inner", html)
+        self.assertIn("canGoodEnough", html)
+        self.assertNotIn("canSchedule", html)
         self.assertIn("webawesome.loader.js", html)
         self.assertNotIn("guikit.css", html)
 

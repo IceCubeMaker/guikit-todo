@@ -16,8 +16,9 @@ Python server that persists items to a JSON file.
   `guikit-todo-YYYY-MM-DD.json` and import it back (replace-all or merge by id), the transfer
   format for backups and future local/sync modes. Every item carries `updated_at`.
 - **Swipe actions (only way to delete):** swipe a row left (past ~90px) to delete it — there
-  are no delete buttons. Deletion is delayed ~5s with an **Undo** toast — or swipe right to
-  schedule it for today; small swipes snap back and
+  are no delete buttons, and deletion is delayed ~5s with an **Undo** toast. Swipe right for
+  ◐ **Good enough for now** (see below). Labelled hints pinned to the revealed edge say which
+  direction does what while you swipe; small swipes snap back and
   vertical scrolling never triggers it. The phone viewport is locked to the screen
   (`user-scalable=no`, `touch-action: pan-y`, `viewport-fit=cover`) — scroll only, no pinch zoom.
 - **Installable PWA:** `manifest.webmanifest` + `sw.js` (app-shell cache; API always network)
@@ -60,9 +61,15 @@ Python server that persists items to a JSON file.
   under their parent. Unlimited nesting; deleting a parent promotes its subtasks. (No dragging.)
 - **Dependencies:** pick another task under *Depends on*; a task can't be checked off until its
   dependency is checked off. Cycles, self-references, and missing targets are rejected.
-- **Good enough:** tasks/habits carry an optional *Done when* minimum outcome. The Next-step slot
-  and editor offer a ◐ **Good enough** finish that counts exactly like a normal finish
-  (habit good-enough checkoffs advance just like full ones); Finished shows ◐.
+- **Good enough for now:** tasks/habits carry an optional *Done when* minimum outcome. The ◐
+  button (right of the done dot on each row, in the Next-step slot, and in the editor) stops for
+  today without finishing a task: a task is rescheduled to its due date when that date is in the
+  future (`do` becomes the due date), otherwise it is unscheduled (`do`/`due` cleared, restarting
+  the 7-day unscheduled clock). For habits, ◐ counts as today's checkoff and advances to the next
+  occurrence just like a full checkoff. (The API still records `finish_quality: "good_enough"` for
+  habit checkoffs and legacy finished tasks; Finished shows ◐ for those.) To bring an item back
+  instead, the editor's **Schedule for today** button (next to Good enough for now) saves any
+  edits and schedules it for today.
 - **Plan + After task:** an optional if–then plan line (“After coffee, I will …”, shown as small
   text above the title) for tasks/habits, and an *After task* ordering link — the Next-step slot
   won't offer a task until its predecessor is done, though manual checkoff isn't blocked by it.

@@ -1,5 +1,8 @@
 <!doctype html>
-<html lang="en" class="wa-theme-default wa-palette-default wa-brand-pink wa-neutral-gray wa-success-green wa-warning-yellow wa-danger-red">
+<html
+  lang="en"
+  class="wa-theme-default wa-palette-default wa-brand-pink wa-neutral-gray wa-success-green wa-warning-yellow wa-danger-red"
+>
   <head>
     <meta charset="utf-8" />
     <title>To-do</title>
@@ -80,6 +83,7 @@
         gap: 4px;
       }
       .row {
+        position: relative;
         transition: transform 0.18s var(--ease-out);
         display: flex;
         align-items: flex-start;
@@ -352,6 +356,56 @@
         flex: 0 0 auto;
         margin-left: 4px;
       }
+      #list .row .good-enough-btn {
+        flex: 0 0 auto;
+      }
+      /* Swipe hints: labelled strips pinned to the revealed row edge.
+         JS counter-translates and widens these as the row slides, so the
+         label stays at the list edge and is clipped to the gap. */
+      .row > *:not(.swipe-hint) {
+        position: relative;
+        z-index: 1;
+      }
+      .swipe-hint {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 0;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        pointer-events: none;
+        z-index: 0;
+      }
+      .swipe-good {
+        left: 0;
+        color: #0f6d7d;
+      }
+      .swipe-delete {
+        right: 0;
+        justify-content: flex-end;
+        color: #a61e4d;
+      }
+      .swipe-hint-inner {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 14px;
+        font-size: calc(13px * var(--gk-font-k, 1));
+        font-weight: 700;
+        white-space: nowrap;
+        opacity: 0.7;
+      }
+      .swipe-hint.armed .swipe-hint-inner {
+        opacity: 1;
+      }
+      .swipe-good.armed {
+        background: rgba(31, 138, 158, 0.18);
+      }
+      .swipe-delete.armed {
+        background: rgba(214, 69, 105, 0.2);
+      }
       .reschedule-icon {
         margin-right: 4px;
       }
@@ -567,8 +621,7 @@
         background: var(--gk-panel);
         border: 1px solid var(--gk-border);
         border-bottom: 0;
-        border-radius: var(--card-radius, 20px) var(--card-radius, 20px) 0
-          0;
+        border-radius: var(--card-radius, 20px) var(--card-radius, 20px) 0 0;
         box-shadow: 0 -10px 30px
           color-mix(in srgb, var(--gk-fg) 10%, transparent);
       }
@@ -704,7 +757,16 @@
           autocomplete="off"
           ><wa-icon slot="start" name="magnifying-glass"></wa-icon
         ></wa-input>
-        <wa-button id="search-clear" type="button" appearance="plain" variant="neutral" size="s" aria-label="Clear search" title="Clear search" hidden>
+        <wa-button
+          id="search-clear"
+          type="button"
+          appearance="plain"
+          variant="neutral"
+          size="s"
+          aria-label="Clear search"
+          title="Clear search"
+          hidden
+        >
           ✕
         </wa-button>
       </div>
@@ -713,13 +775,36 @@
           <div class="h1">To-do</div>
         </div>
         <div class="head-actions">
-          <wa-button id="export-btn" type="button" appearance="outlined" variant="neutral" size="s" aria-label="Export" title="Export JSON">
-            <wa-icon name="file-lines"></wa-icon><span class="sym-text">Export</span>
+          <wa-button
+            id="export-btn"
+            type="button"
+            appearance="outlined"
+            variant="neutral"
+            size="s"
+            aria-label="Export"
+            title="Export JSON"
+          >
+            <wa-icon name="file-lines"></wa-icon
+            ><span class="sym-text">Export</span>
           </wa-button>
-          <wa-button id="import-btn" type="button" appearance="outlined" variant="neutral" size="s" aria-label="Import" title="Import JSON">
-            <wa-icon name="folder-open"></wa-icon><span class="sym-text">Import</span>
+          <wa-button
+            id="import-btn"
+            type="button"
+            appearance="outlined"
+            variant="neutral"
+            size="s"
+            aria-label="Import"
+            title="Import JSON"
+          >
+            <wa-icon name="folder-open"></wa-icon
+            ><span class="sym-text">Import</span>
           </wa-button>
-          <input type="file" id="import-file" accept="application/json,.json" hidden />
+          <input
+            type="file"
+            id="import-file"
+            accept="application/json,.json"
+            hidden
+          />
         </div>
       </div>
 
@@ -740,7 +825,17 @@
           id="grabber"
           aria-label="More options"
         ></button>
-        <wa-button id="sheet-close" class="sheet-close" type="button" appearance="plain" variant="neutral" size="s" aria-label="Close" title="Close" hidden>
+        <wa-button
+          id="sheet-close"
+          class="sheet-close"
+          type="button"
+          appearance="plain"
+          variant="neutral"
+          size="s"
+          aria-label="Close"
+          title="Close"
+          hidden
+        >
           ✕
         </wa-button>
         <div class="composer">
@@ -748,91 +843,262 @@
             class="field"
             id="task-text"
             placeholder="Add a task"
-            aria-label="Task"></wa-input>
-          <wa-button variant="brand" appearance="filled" id="submit-btn" type="submit" aria-label="Add">
+            aria-label="Task"
+          ></wa-input>
+          <wa-button
+            variant="brand"
+            appearance="filled"
+            id="submit-btn"
+            type="submit"
+            aria-label="Add"
+          >
             <wa-icon name="plus"></wa-icon><span class="sym-text">Add</span>
           </wa-button>
         </div>
         <div class="details" id="details">
           <div class="kind-seg" role="group" aria-label="Type">
-            <wa-button id="kind-task" type="button" size="s" appearance="filled" variant="brand" aria-pressed="true" aria-label="Task" title="Task"><wa-icon name="list"></wa-icon><span class="sym-text">Task</span></wa-button>
-            <wa-button id="kind-event" type="button" size="s" appearance="outlined" variant="neutral" aria-pressed="false" aria-label="Event" title="Event"><wa-icon name="calendar"></wa-icon><span class="sym-text">Event</span></wa-button>
-            <wa-button id="kind-habit" type="button" size="s" appearance="outlined" variant="neutral" aria-pressed="false" aria-label="Habit" title="Habit"><wa-icon name="bolt"></wa-icon><span class="sym-text">Habit</span></wa-button>
+            <wa-button
+              id="kind-task"
+              type="button"
+              size="s"
+              appearance="filled"
+              variant="brand"
+              aria-pressed="true"
+              aria-label="Task"
+              title="Task"
+              ><wa-icon name="list"></wa-icon
+              ><span class="sym-text">Task</span></wa-button
+            >
+            <wa-button
+              id="kind-event"
+              type="button"
+              size="s"
+              appearance="outlined"
+              variant="neutral"
+              aria-pressed="false"
+              aria-label="Event"
+              title="Event"
+              ><wa-icon name="calendar"></wa-icon
+              ><span class="sym-text">Event</span></wa-button
+            >
+            <wa-button
+              id="kind-habit"
+              type="button"
+              size="s"
+              appearance="outlined"
+              variant="neutral"
+              aria-pressed="false"
+              aria-label="Habit"
+              title="Habit"
+              ><wa-icon name="bolt"></wa-icon
+              ><span class="sym-text">Habit</span></wa-button
+            >
           </div>
           <div id="task-fields">
             <div class="editgrid">
               <label class="dfield"
-                ><span class="field-label"><wa-icon name="play"></wa-icon><span class="sym-text">Start</span></span><wa-input class="field" id="task-start" type="date"></wa-input></label>
+                ><span class="field-label"
+                  ><wa-icon name="play"></wa-icon
+                  ><span class="sym-text">Start</span></span
+                ><wa-input class="field" id="task-start" type="date"></wa-input
+              ></label>
               <label class="dfield"
-                ><span class="field-label"><wa-icon name="check"></wa-icon><span class="sym-text">Do</span></span><wa-input class="field" id="task-do" type="date"></wa-input></label>
+                ><span class="field-label"
+                  ><wa-icon name="check"></wa-icon
+                  ><span class="sym-text">Do</span></span
+                ><wa-input class="field" id="task-do" type="date"></wa-input
+              ></label>
               <label class="dfield"
-                ><span class="field-label"><wa-icon name="clock"></wa-icon><span class="sym-text">Due</span></span><wa-input class="field" id="task-due" type="date"></wa-input></label>
+                ><span class="field-label"
+                  ><wa-icon name="clock"></wa-icon
+                  ><span class="sym-text">Due</span></span
+                ><wa-input class="field" id="task-due" type="date"></wa-input
+              ></label>
             </div>
             <label class="dfield"
-              ><span class="field-label"><wa-icon name="share-nodes"></wa-icon><span class="sym-text">Subtask of</span></span><span class="task-picker" id="task-parent"></span
+              ><span class="field-label"
+                ><wa-icon name="share-nodes"></wa-icon
+                ><span class="sym-text">Subtask of</span></span
+              ><span class="task-picker" id="task-parent"></span
             ></label>
             <label class="dfield"
-              ><span class="field-label"><wa-icon name="square"></wa-icon><span class="sym-text">Depends on</span></span><span class="task-picker" id="task-dependency"></span
+              ><span class="field-label"
+                ><wa-icon name="square"></wa-icon
+                ><span class="sym-text">Depends on</span></span
+              ><span class="task-picker" id="task-dependency"></span
             ></label>
             <label class="dfield"
-              ><span class="field-label"><wa-icon name="chevron-right"></wa-icon><span class="sym-text">After task</span></span><span class="task-picker" id="task-after"></span
+              ><span class="field-label"
+                ><wa-icon name="chevron-right"></wa-icon
+                ><span class="sym-text">After task</span></span
+              ><span class="task-picker" id="task-after"></span
             ></label>
-            <wa-checkbox class="expire" id="task-expire"><span class="field-label"><wa-icon name="clock"></wa-icon><span class="sym-text">Disappear when overdue</span></span></wa-checkbox>
+            <wa-checkbox class="expire" id="task-expire"
+              ><span class="field-label"
+                ><wa-icon name="clock"></wa-icon
+                ><span class="sym-text">Disappear when overdue</span></span
+              ></wa-checkbox
+            >
           </div>
           <div id="plan-field">
             <label class="dfield"
-              ><span class="field-label"><wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Plan</span></span><wa-input class="field" id="task-plan" type="text" placeholder="After coffee, I will…"></wa-input></label>
+              ><span class="field-label"
+                ><wa-icon name="arrow-rotate-left"></wa-icon
+                ><span class="sym-text">Plan</span></span
+              ><wa-input
+                class="field"
+                id="task-plan"
+                type="text"
+                placeholder="After coffee, I will…"
+              ></wa-input
+            ></label>
             <label class="dfield"
-              ><span class="field-label"><wa-icon name="flag"></wa-icon><span class="sym-text">Done when</span></span><wa-input class="field" id="task-done-when" type="text" placeholder="Rough draft saved, not polished"></wa-input></label>
+              ><span class="field-label"
+                ><wa-icon name="flag"></wa-icon
+                ><span class="sym-text">Done when</span></span
+              ><wa-input
+                class="field"
+                id="task-done-when"
+                type="text"
+                placeholder="Rough draft saved, not polished"
+              ></wa-input
+            ></label>
           </div>
           <div id="event-fields" hidden>
             <div class="editgrid">
               <label class="dfield"
-                ><span class="field-label"><wa-icon name="calendar"></wa-icon><span class="sym-text">Date</span></span><wa-input class="field" id="task-event-date" type="date"></wa-input></label>
+                ><span class="field-label"
+                  ><wa-icon name="calendar"></wa-icon
+                  ><span class="sym-text">Date</span></span
+                ><wa-input
+                  class="field"
+                  id="task-event-date"
+                  type="date"
+                ></wa-input
+              ></label>
               <label class="dfield"
-                ><span class="field-label"><wa-icon name="calendar"></wa-icon><span class="sym-text">End date</span></span><wa-input class="field" id="task-event-end-date" type="date"></wa-input></label>
+                ><span class="field-label"
+                  ><wa-icon name="calendar"></wa-icon
+                  ><span class="sym-text">End date</span></span
+                ><wa-input
+                  class="field"
+                  id="task-event-end-date"
+                  type="date"
+                ></wa-input
+              ></label>
             </div>
             <div class="editgrid">
               <label class="dfield"
-                ><span class="field-label"><wa-icon name="clock"></wa-icon><span class="sym-text">Start time</span></span><wa-input class="field" id="task-event-start-time" type="time"></wa-input></label>
+                ><span class="field-label"
+                  ><wa-icon name="clock"></wa-icon
+                  ><span class="sym-text">Start time</span></span
+                ><wa-input
+                  class="field"
+                  id="task-event-start-time"
+                  type="time"
+                ></wa-input
+              ></label>
               <label class="dfield"
-                ><span class="field-label"><wa-icon name="clock"></wa-icon><span class="sym-text">End time</span></span><wa-input class="field" id="task-event-end-time" type="time"></wa-input></label>
+                ><span class="field-label"
+                  ><wa-icon name="clock"></wa-icon
+                  ><span class="sym-text">End time</span></span
+                ><wa-input
+                  class="field"
+                  id="task-event-end-time"
+                  type="time"
+                ></wa-input
+              ></label>
             </div>
             <label class="dfield"
-              ><span class="field-label"><wa-icon name="location-dot"></wa-icon><span class="sym-text">Location</span></span><wa-input
+              ><span class="field-label"
+                ><wa-icon name="location-dot"></wa-icon
+                ><span class="sym-text">Location</span></span
+              ><wa-input
                 class="field"
                 id="task-location"
                 type="text"
-                placeholder="Where?"></wa-input>
+                placeholder="Where?"
+              ></wa-input>
             </label>
             <label class="dfield"
-              ><span class="field-label"><wa-icon name="note-sticky"></wa-icon><span class="sym-text">Notes</span></span><wa-textarea
+              ><span class="field-label"
+                ><wa-icon name="note-sticky"></wa-icon
+                ><span class="sym-text">Notes</span></span
+              ><wa-textarea
                 class="field"
                 id="task-notes"
                 rows="3"
                 placeholder="Anything to remember"
               ></wa-textarea>
             </label>
-            <small class="sym-helper">Events are not checked off and never expire.</small>
+            <small class="sym-helper"
+              >Events are not checked off and never expire.</small
+            >
           </div>
           <div id="habit-fields" hidden>
             <label class="dfield"
-              ><span class="field-label"><wa-icon name="calendar"></wa-icon><span class="sym-text">Next occurrence</span></span><wa-input class="field" id="task-habit-date" type="date"></wa-input></label>
+              ><span class="field-label"
+                ><wa-icon name="calendar"></wa-icon
+                ><span class="sym-text">Next occurrence</span></span
+              ><wa-input
+                class="field"
+                id="task-habit-date"
+                type="date"
+              ></wa-input
+            ></label>
             <label class="dfield"
-              ><span class="field-label"><wa-icon name="arrow-rotate-left"></wa-icon><span class="sym-text">Repeat every</span></span><wa-input
+              ><span class="field-label"
+                ><wa-icon name="arrow-rotate-left"></wa-icon
+                ><span class="sym-text">Repeat every</span></span
+              ><wa-input
                 class="field"
                 id="task-repeat"
                 type="number"
                 min="1"
                 step="1"
-                placeholder="Days"></wa-input><small>Days (required for habits)</small></label
+                placeholder="Days"
+              ></wa-input
+              ><small>Days (required for habits)</small></label
             >
-            <wa-checkbox class="expire" id="task-repeat-from-completion"><span class="field-label"><wa-icon name="calendar"></wa-icon><span class="sym-text">Schedule next interval after completion</span></span></wa-checkbox>
-            <small class="sym-helper">Checking off a habit schedules its next occurrence instead of finishing it.</small>
+            <wa-checkbox class="expire" id="task-repeat-from-completion"
+              ><span class="field-label"
+                ><wa-icon name="calendar"></wa-icon
+                ><span class="sym-text"
+                  >Schedule next interval after completion</span
+                ></span
+              ></wa-checkbox
+            >
+            <small class="sym-helper"
+              >Checking off a habit schedules its next occurrence instead of
+              finishing it.</small
+            >
           </div>
           <div class="sheet-actions">
-            <wa-button id="good-enough-btn" type="button" size="s" appearance="outlined" variant="neutral" aria-label="Good enough" title="Finish as good enough" hidden>
-              <wa-icon name="circle-half-stroke"></wa-icon><span class="sym-text">Good enough</span>
+            <wa-button
+              id="schedule-today-btn"
+              type="button"
+              size="s"
+              appearance="outlined"
+              variant="neutral"
+              aria-label="Schedule for today"
+              title="Schedule for today"
+              hidden
+            >
+              <wa-icon name="calendar"></wa-icon
+              ><span class="sym-text">Schedule for today</span>
+            </wa-button>
+            <wa-button
+              id="good-enough-btn"
+              type="button"
+              size="s"
+              appearance="outlined"
+              variant="neutral"
+              aria-label="Good enough for now"
+              title="Good enough for now"
+              hidden
+            >
+              <wa-icon name="circle-half-stroke"></wa-icon
+              ><span class="sym-text">Good enough for now</span>
             </wa-button>
           </div>
         </div>
@@ -868,6 +1134,7 @@
           planEl = $("task-plan"),
           doneWhenEl = $("task-done-when"),
           goodEnoughBtn = $("good-enough-btn"),
+          scheduleTodayBtn = $("schedule-today-btn"),
           habitDateEl = $("task-habit-date"),
           eventDateEl = $("task-event-date"),
           eventEndDateEl = $("task-event-end-date"),
@@ -924,15 +1191,18 @@
         var PIN_SVG = '<wa-icon name="location-dot"></wa-icon>';
 
         function esc(value) {
-          return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
-            return {
-              "&": "&amp;",
-              "<": "&lt;",
-              ">": "&gt;",
-              '"': "&quot;",
-              "'": "&#39;",
-            }[c];
-          });
+          return String(value == null ? "" : value).replace(
+            /[&<>"']/g,
+            function (c) {
+              return {
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              }[c];
+            },
+          );
         }
 
         function toast(msg, action) {
@@ -1340,6 +1610,22 @@
           return "All day";
         }
 
+        // Labels revealed by swiping: right = good enough, left = delete.
+        function swipeHintsHTML(t) {
+          var good =
+            !isEvent(t) && !t.done
+              ? '<span class="swipe-hint swipe-good" aria-hidden="true">' +
+                '<span class="swipe-hint-inner">\u25d0 ' +
+                (isHabit(t) ? "Good enough for today" : "Good enough for now") +
+                "</span></span>"
+              : "";
+          return (
+            good +
+            '<span class="swipe-hint swipe-delete" aria-hidden="true">' +
+            '<span class="swipe-hint-inner">\u2715 Delete</span></span>'
+          );
+        }
+
         function eventRowHTML(t) {
           var range =
             t.end_date && t.end_date !== t.event_date
@@ -1349,16 +1635,18 @@
             '<div class="row event" data-id="' +
             t.id +
             '">' +
+            swipeHintsHTML(t) +
             '<span class="bullet event-bullet" aria-hidden="true">○</span><div class="row-main edit" role="button" tabindex="0" title="Edit event"><b>' +
             esc(t.text) +
             '</b><span class="event-tag">' +
             esc(eventTimeLabel(t)) +
             "</span>" +
-            (range
-              ? '<span class="event-tag">' + esc(range) + "</span>"
-              : "") +
+            (range ? '<span class="event-tag">' + esc(range) + "</span>" : "") +
             (t.location
-              ? '<span class="event-tag">' + PIN_SVG + esc(t.location) + "</span>"
+              ? '<span class="event-tag">' +
+                PIN_SVG +
+                esc(t.location) +
+                "</span>"
               : "") +
             "</div>" +
             "</div>"
@@ -1387,8 +1675,7 @@
           if (d !== null && d < 0) when = "Overdue";
           else if (d === 0) when = t.due ? "Due today" : "Today";
           var chips = "";
-          if (when)
-            chips += '<span class="habit-tag">' + esc(when) + "</span>";
+          if (when) chips += '<span class="habit-tag">' + esc(when) + "</span>";
           chips += deleteChipHTML(t);
           if (t.done_when)
             chips +=
@@ -1396,45 +1683,62 @@
               esc(t.done_when) +
               "</span>";
           var title = isHabit(t) ? "Check off for today" : "Toggle done";
+          var geTitle = isHabit(t)
+            ? "Good enough for today"
+            : "Good enough for now";
           return (
             '<div class="row next-step' +
             (t.due === todayISO() ? " due-today" : "") +
             '" data-id="' +
             t.id +
             '">' +
+            swipeHintsHTML(t) +
             '<button type="button" class="dot-check" role="checkbox" aria-checked="false" aria-label="Toggle done" title="' +
             esc(title) +
             '">' +
             (isHabit(t) ? "\u25c6" : "\u2022") +
             "</button>" +
+            '<wa-button class="good-enough-btn" type="button" appearance="plain" variant="neutral" size="s" aria-label="' +
+            geTitle +
+            '" title="' +
+            geTitle +
+            '">' +
+            icon("half", "\u25d0") +
+            "</wa-button>" +
             '<div class="row-main edit" role="button" tabindex="0" title="Edit task">' +
             planNoteHTML(t) +
-            '<b>' +
+            "<b>" +
             esc(t.text) +
             "</b>" +
             chips +
             "</div>" +
-            '<wa-button class="good-enough-next" type="button" appearance="plain" variant="neutral" size="s" aria-label="Good enough" title="Good enough">' +
-            icon("half", "\u25d0") +
-            "</wa-button>" +
             "</div>"
           );
         }
 
         function habitRowHTML(t) {
           var blocked = inAdvanceBlocked(t);
-          var title = blocked ? "Can't check off in advance" : "Check off for today";
+          var title = blocked
+            ? "Can't check off in advance"
+            : "Check off for today";
           return (
             '<div class="row habit" data-id="' +
             t.id +
             '">' +
+            swipeHintsHTML(t) +
             '<button type="button" class="dot-check habit-dot" role="checkbox" aria-checked="false" aria-label="Toggle done" title="' +
             esc(title) +
             '"' +
             (blocked ? " disabled" : "") +
-            '>◆</button><div class="row-main edit" role="button" tabindex="0" title="Edit habit">' +
+            ">◆</button>" +
+            '<wa-button class="good-enough-btn" type="button" appearance="plain" variant="neutral" size="s" aria-label="Good enough for today" title="Good enough for today"' +
+            (blocked ? " disabled" : "") +
+            ">" +
+            icon("half", "\u25d0") +
+            "</wa-button>" +
+            '<div class="row-main edit" role="button" tabindex="0" title="Edit habit">' +
             planNoteHTML(t) +
-            '<b>' +
+            "<b>" +
             esc(t.text) +
             "</b>" +
             deleteChipHTML(t) +
@@ -1479,6 +1783,7 @@
             '" data-depth="' +
             depth +
             '">' +
+            swipeHintsHTML(t) +
             '<button type="button" class="dot-check' +
             (t.done ? " done-dot" : "") +
             '" role="checkbox" aria-checked="' +
@@ -1494,9 +1799,14 @@
                 : "\u00d7"
               : "\u2022") +
             "</button>" +
+            (!t.done && !finishedMode
+              ? '<wa-button class="good-enough-btn" type="button" appearance="plain" variant="neutral" size="s" aria-label="Good enough for now" title="Good enough for now">' +
+                icon("half", "\u25d0") +
+                "</wa-button>"
+              : "") +
             '<div class="row-main edit" role="button" tabindex="0" title="Edit task">' +
             planNoteHTML(t) +
-            '<b>' +
+            "<b>" +
             esc(t.text) +
             "</b>" +
             (afterTask
@@ -1510,7 +1820,9 @@
             deleteChipHTML(t) +
             "</div>" +
             (scheduledToday(t) && !finishedMode && !t.done
-              ? '<wa-button class="reschedule" type="button" appearance="plain" variant="neutral" size="s" aria-label="Reschedule to next day" title="Reschedule to next day">'+icon("forward", "\u203a")+'<span class="reschedule-label">Reschedule</span></wa-button>'
+              ? '<wa-button class="reschedule" type="button" appearance="plain" variant="neutral" size="s" aria-label="Reschedule to next day" title="Reschedule to next day">' +
+                icon("forward", "\u203a") +
+                '<span class="reschedule-label">Reschedule</span></wa-button>'
               : "") +
             "</div>";
           if (kids.length) {
@@ -1639,9 +1951,11 @@
                   if (bucket(t).key !== "today") return false;
                   return !parentOfVisible(t);
                 });
-                var sectionTasks = withSubtasks(todayRoots).filter(function (t) {
-                  return !isEvent(t) && !isHabit(t);
-                });
+                var sectionTasks = withSubtasks(todayRoots).filter(
+                  function (t) {
+                    return !isEvent(t) && !isHabit(t);
+                  },
+                );
                 var totalToday = sectionTasks.length;
                 var doneToday = sectionTasks.filter(function (t) {
                   return t.done;
@@ -1667,7 +1981,10 @@
               }
               var isNoDate = key === "none";
               var collapsed =
-                isNoDate && !noDateExpanded && !searchQuery && g.items.length > 3;
+                isNoDate &&
+                !noDateExpanded &&
+                !searchQuery &&
+                g.items.length > 3;
               var shownItems = collapsed ? g.items.slice(0, 3) : g.items;
               var countText = collapsed
                 ? "3/" + g.items.length
@@ -1680,14 +1997,20 @@
                   '"'
                 : "";
               var chevron = isNoDate
-                ? icon(collapsed ? "chevron-down" : "chevron-up", collapsed ? "\u2304" : "\u2303") + " "
+                ? icon(
+                    collapsed ? "chevron-down" : "chevron-up",
+                    collapsed ? "\u2304" : "\u2303",
+                  ) + " "
                 : "";
               return (
                 '<div class="group"><div class="group-title"' +
                 titleAttrs +
                 ">" +
                 (isNoDate
-                  ? '<span class="group-title-main">' + chevron + esc(g.label) + "</span>"
+                  ? '<span class="group-title-main">' +
+                    chevron +
+                    esc(g.label) +
+                    "</span>"
                   : esc(g.label)) +
                 ' <span class="gcount">' +
                 countText +
@@ -2070,7 +2393,9 @@
         // guikit.js is deferred: refresh once gk.icon is available
         document.addEventListener("DOMContentLoaded", function () {
           var current = editingId
-            ? todos.find(function (x) { return x.id === editingId; }) || null
+            ? todos.find(function (x) {
+                return x.id === editingId;
+              }) || null
             : null;
           setSubmitLabel(current);
         });
@@ -2117,7 +2442,12 @@
           );
           planEl.value = (t && t.plan) || "";
           doneWhenEl.value = (t && t.done_when) || "";
-          goodEnoughBtn.hidden = !t || isEvent(t);
+          goodEnoughBtn.hidden = !t || isEvent(t) || t.done;
+          scheduleTodayBtn.hidden = !t || t.done;
+          goodEnoughBtn.title =
+            t && isHabit(t)
+              ? "Good enough for today \u2014 counts as today\u2019s checkoff"
+              : "Good enough for now \u2014 reschedule to the due date, or unschedule";
           var afterBlocked = selfId ? reachable(selfId, "after_id") : {};
           afterPicker.setContext(
             todos.filter(function (x) {
@@ -2145,6 +2475,44 @@
           if (document.activeElement) document.activeElement.blur();
         }
 
+        function buildFormBody(text) {
+          return composerKind === "habit"
+            ? {
+                text: text,
+                kind: "habit",
+                do: habitDateEl.value || todayISO(),
+                due: null,
+                repeat_days: Number(repeatEl.value),
+                repeat_from_completion: repeatFromCompletionEl.checked,
+                plan: planEl.value.trim(),
+                done_when: doneWhenEl.value.trim(),
+              }
+            : composerKind === "event"
+              ? {
+                  text: text,
+                  kind: "event",
+                  event_date: eventDateEl.value || null,
+                  end_date: eventEndDateEl.value || null,
+                  start_time: eventStartTimeEl.value || null,
+                  end_time: eventEndTimeEl.value || null,
+                  location: locationEl.value.trim(),
+                  notes: notesEl.value.trim(),
+                }
+              : {
+                  text: text,
+                  kind: "task",
+                  start: startEl.value || null,
+                  do: doEl.value || null,
+                  due: dueEl.value || null,
+                  expire: expireEl.checked,
+                  parent: parentPicker.value || null,
+                  depends_on: dependencyPicker.value || null,
+                  plan: planEl.value.trim(),
+                  after_id: afterPicker.value || null,
+                  done_when: doneWhenEl.value.trim(),
+                };
+        }
+
         $("task-form").addEventListener("submit", function (e) {
           e.preventDefault();
           var text = textEl.value.trim();
@@ -2169,42 +2537,7 @@
             repeatEl.focus();
             return;
           }
-          var body =
-            composerKind === "habit"
-              ? {
-                  text: text,
-                  kind: "habit",
-                  do: habitDateEl.value || todayISO(),
-                  due: null,
-                  repeat_days: Number(repeatEl.value),
-                  repeat_from_completion: repeatFromCompletionEl.checked,
-                  plan: planEl.value.trim(),
-                  done_when: doneWhenEl.value.trim(),
-                }
-              : composerKind === "event"
-              ? {
-                  text: text,
-                  kind: "event",
-                  event_date: eventDateEl.value || null,
-                  end_date: eventEndDateEl.value || null,
-                  start_time: eventStartTimeEl.value || null,
-                  end_time: eventEndTimeEl.value || null,
-                  location: locationEl.value.trim(),
-                  notes: notesEl.value.trim(),
-                }
-              : {
-                  text: text,
-                  kind: "task",
-                  start: startEl.value || null,
-                  do: doEl.value || null,
-                  due: dueEl.value || null,
-                  expire: expireEl.checked,
-                  parent: parentPicker.value || null,
-                  depends_on: dependencyPicker.value || null,
-                  plan: planEl.value.trim(),
-                  after_id: afterPicker.value || null,
-                  done_when: doneWhenEl.value.trim(),
-                };
+          var body = buildFormBody(text);
           if (editingId) {
             var id = editingId;
             api("PATCH", "/api/todos/" + id, body)
@@ -2236,11 +2569,89 @@
 
         goodEnoughBtn.addEventListener("click", function () {
           if (!editingId) return;
+          var id = editingId;
           var t = todos.find(function (x) {
-            return x.id === editingId;
+            return x.id === id;
           });
-          if (t) setTaskDone(t, true, "good_enough");
-          closeSheet();
+          if (!t || t.done || composerKind === "event") return;
+          var text = textEl.value.trim();
+          if (!text) {
+            toast("Type a task first");
+            textEl.focus();
+            return;
+          }
+          // Save any editor edits together with the good-enough action:
+          // tasks defer (to the due date, else unscheduled); habits count
+          // as today's checkoff and advance to the next occurrence.
+          var body = buildFormBody(text);
+          var message;
+          if (composerKind === "habit") {
+            if (!repeatEl.value) {
+              toast("Set how often it repeats (days)");
+              repeatEl.focus();
+              return;
+            }
+            body.done = true;
+            body.finish_quality = "good_enough";
+            message = "\u25d0 Good enough for today";
+          } else {
+            var patch = goodEnoughDeferPatch(body.due);
+            body.do = patch.do;
+            body.due = patch.due;
+            message = goodEnoughDeferMessage(patch);
+          }
+          api("PATCH", "/api/todos/" + id, body)
+            .then(function (updated) {
+              if (updated) Object.assign(t, updated);
+              render();
+              closeSheet();
+              toast(message);
+            })
+            .catch(function (err) {
+              toast((err && err.error) || "Could not save");
+            });
+        });
+        scheduleTodayBtn.addEventListener("click", function () {
+          if (!editingId) return;
+          var id = editingId;
+          var t = todos.find(function (x) {
+            return x.id === id;
+          });
+          if (!t || t.done) return;
+          var text = textEl.value.trim();
+          if (!text) {
+            toast("Type a task first");
+            textEl.focus();
+            return;
+          }
+          if (composerKind === "habit" && !repeatEl.value) {
+            toast("Set how often it repeats (days)");
+            repeatEl.focus();
+            return;
+          }
+          // Save editor edits together with scheduling for today.
+          var body = buildFormBody(text);
+          if (composerKind === "event") {
+            body.event_date = todayISO();
+            body.end_date = todayISO();
+          } else if (composerKind === "habit") {
+            body.do = todayISO();
+            body.due = null;
+          } else if (body.due) {
+            body.due = todayISO();
+          } else {
+            body.do = todayISO();
+          }
+          api("PATCH", "/api/todos/" + id, body)
+            .then(function (updated) {
+              if (updated) Object.assign(t, updated);
+              render();
+              closeSheet();
+              toast("Scheduled for today");
+            })
+            .catch(function (err) {
+              toast((err && err.error) || "Could not save");
+            });
         });
         $("sheet-close").addEventListener("click", closeSheet);
         $("scrim").addEventListener("click", closeSheet);
@@ -2399,6 +2810,40 @@
             });
         }
 
+        // "Good enough for now" on a task: enough for today, but not finished.
+        // With a future due date it moves to that date; otherwise it is
+        // unscheduled (both dates cleared, 7-day unscheduled clock restarts).
+        function goodEnoughDeferPatch(due) {
+          if (due && due > todayISO()) return { do: due, due: due };
+          return { do: null, due: null };
+        }
+
+        function goodEnoughDeferMessage(patch) {
+          return patch.do
+            ? "\u25d0 Good enough for now \u2014 rescheduled to " +
+                dayLabel(patch.do)
+            : "\u25d0 Good enough for now \u2014 unscheduled";
+        }
+
+        function deferGoodEnoughForNow(t) {
+          if (!t || t.done || isEvent(t) || isHabit(t)) return;
+          var patch = goodEnoughDeferPatch(t.due);
+          var message = goodEnoughDeferMessage(patch);
+          Object.assign(t, patch);
+          t.unscheduled_since = patch.do ? null : Date.now() / 1000;
+          render();
+          api("PATCH", "/api/todos/" + t.id, patch)
+            .then(function (updated) {
+              if (updated) Object.assign(t, updated);
+              render();
+              toast(message);
+            })
+            .catch(function (err) {
+              toast((err && err.error) || "Could not reschedule");
+              load();
+            });
+        }
+
         function rescheduleTask(id, days) {
           var t = todos.filter(function (x) {
             return x.id === id;
@@ -2418,34 +2863,6 @@
             })
             .catch(function () {
               toast("Could not reschedule");
-              load();
-            });
-        }
-
-        function scheduleToday(id) {
-          var t = todos.find(function (x) {
-            return x.id === id;
-          });
-          if (!t || t.done) return;
-          var patch;
-          if (isEvent(t)) {
-            patch = { event_date: todayISO(), end_date: todayISO() };
-            t.event_date = patch.event_date;
-            t.end_date = patch.end_date;
-          } else {
-            var key = t.due ? "due" : "do";
-            patch = {};
-            patch[key] = todayISO();
-            t[key] = patch[key];
-          }
-          render();
-          api("PATCH", "/api/todos/" + id, patch)
-            .then(function (updated) {
-              if (updated) Object.assign(t, updated);
-              render();
-            })
-            .catch(function () {
-              toast("Could not schedule for today");
               load();
             });
         }
@@ -2489,16 +2906,27 @@
           });
         }
 
-        // Swipe a row: left deletes, right schedules for today (touch).
+        // Swipe a row: left deletes, right is good enough for now (touch).
+        // Labelled hints pinned to the revealed edge say which is which.
         // Vertical movement cancels,
         // so normal scrolling never triggers it.
         var swipeState = null;
+
+        function clearSwipeHints(row) {
+          if (!row) return;
+          row.querySelectorAll(".swipe-hint").forEach(function (hint) {
+            hint.style.width = "";
+            hint.style.transform = "";
+            hint.classList.remove("armed");
+          });
+        }
 
         function resetSwipe() {
           if (!swipeState) return;
           swipeState.row.classList.remove("swiping");
           swipeState.row.style.transform = "";
           swipeState.row.style.background = "";
+          clearSwipeHints(swipeState.row);
           swipeState = null;
         }
 
@@ -2519,9 +2947,13 @@
               locked: false,
               dir: 0,
               cancelled: false,
-              canSchedule: !!swipeTask &&
+              canGoodEnough:
+                !!swipeTask &&
                 !swipeTask.done &&
-                itemDate(swipeTask) !== todayISO(),
+                !isEvent(swipeTask) &&
+                !inAdvanceBlocked(swipeTask),
+              goodHint: row.querySelector(".swipe-good"),
+              deleteHint: row.querySelector(".swipe-delete"),
             };
           },
           { passive: true },
@@ -2538,6 +2970,7 @@
                 swipeState.row.classList.remove("swiping");
                 swipeState.row.style.transform = "";
                 swipeState.row.style.background = "";
+                clearSwipeHints(swipeState.row);
                 return;
               }
               if (dx < -8 && Math.abs(dx) > Math.abs(dy)) {
@@ -2546,7 +2979,7 @@
               } else if (
                 dx > 8 &&
                 Math.abs(dx) > Math.abs(dy) &&
-                swipeState.canSchedule
+                swipeState.canGoodEnough
               ) {
                 swipeState.locked = true;
                 swipeState.dir = 1;
@@ -2565,15 +2998,22 @@
                 : "rgba(31, 138, 158, ") +
               (0.08 + 0.3 * Math.min(1, Math.abs(x) / 120)) +
               ")";
+            // Keep the hint pinned to the revealed list edge (counter the
+            // row's translation) and clip it to the width of the gap.
+            var hint =
+              swipeState.dir > 0 ? swipeState.goodHint : swipeState.deleteHint;
+            if (hint) {
+              hint.style.transform = "translateX(" + -x + "px)";
+              hint.style.width = Math.abs(x) + "px";
+              hint.classList.toggle("armed", Math.abs(x) > 90);
+            }
           },
           { passive: false },
         );
         listEl.addEventListener("touchend", function (e) {
           if (!swipeState) return;
           var st = swipeState;
-          var dx = st.cancelled
-            ? 0
-            : e.changedTouches[0].clientX - st.startX;
+          var dx = st.cancelled ? 0 : e.changedTouches[0].clientX - st.startX;
           if (st.locked && !st.cancelled && st.dir < 0 && dx < -90) {
             swipeState = null;
             st.row.classList.remove("swiping");
@@ -2583,7 +3023,12 @@
             }, 160);
           } else if (st.locked && !st.cancelled && st.dir > 0 && dx > 90) {
             resetSwipe();
-            scheduleToday(st.id);
+            var swipeItem = todos.find(function (x) {
+              return x.id === st.id;
+            });
+            if (swipeItem && isHabit(swipeItem))
+              setTaskDone(swipeItem, true, "good_enough");
+            else deferGoodEnoughForNow(swipeItem);
           } else {
             resetSwipe();
           }
@@ -2607,13 +3052,16 @@
             render();
             return;
           }
-          var goodEnoughBtnEl = e.target.closest(".good-enough-next");
+          var goodEnoughBtnEl = e.target.closest(".good-enough-btn");
           if (goodEnoughBtnEl) {
+            if (goodEnoughBtnEl.hasAttribute("disabled")) return;
             var gid = goodEnoughBtnEl.closest(".row").dataset.id;
             var gtask = todos.find(function (x) {
               return x.id === gid;
             });
-            setTaskDone(gtask, true, "good_enough");
+            if (gtask && isHabit(gtask))
+              setTaskDone(gtask, true, "good_enough");
+            else deferGoodEnoughForNow(gtask);
             return;
           }
           var dotBtn = e.target.closest(".dot-check");
@@ -2623,10 +3071,7 @@
             var task = todos.find(function (x) {
               return x.id === tid2;
             });
-            setTaskDone(
-              task,
-              dotBtn.getAttribute("aria-checked") !== "true",
-            );
+            setTaskDone(task, dotBtn.getAttribute("aria-checked") !== "true");
             return;
           }
           if (e.target.closest("#clear-search")) {
