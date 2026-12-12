@@ -148,7 +148,8 @@ The UI uses [Web Awesome](https://webawesome.com/) 3.16.0, **vendored** under
 button, input, textarea, checkbox, icon, callout) with the default theme in
 Web Awesome's dark scheme (`wa-dark`), remapped onto the
 [Catppuccin Mocha](https://catppuccin.com) palette (`--ctp-*` variables;
-mauve accent, crust text on pastel fills). Icons are Font Awesome SVGs served
+mauve accent, crust text on pastel fills; flattened mantle form surfaces and
+text-only tags keep the chrome quiet). Icons are Font Awesome SVGs served
 locally from `static/vendor/icons/solid/` via `setIconPath`, so the app shell
 needs no external requests. The page's `--gk-*` variables are aliased to Web
 Awesome tokens (`--wa-color-*`) so existing custom CSS kept working through

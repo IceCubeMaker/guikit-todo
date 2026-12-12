@@ -967,7 +967,7 @@ class ApiTest(unittest.TestCase):
         self.assertIn("512x512", sizes)
         with urllib.request.urlopen(self.base + "/sw.js") as r:
             self.assertEqual(r.status, 200)
-            self.assertIn("guikit-todo-v6", r.read().decode())
+            self.assertIn("guikit-todo-v7", r.read().decode())
         with urllib.request.urlopen(self.base + "/icons/icon-192.png") as r:
             self.assertEqual(r.status, 200)
             self.assertTrue(r.headers.get_content_type() == "image/png")
@@ -1198,6 +1198,9 @@ class ApiTest(unittest.TestCase):
         self.assertIn("wa-dark", html)
         self.assertIn("--ctp-base", html)
         self.assertIn("user-select: none", html)
+        # flattened form surfaces + palette scrollbars (cleaner chrome)
+        self.assertIn("--wa-form-control-background-color", html)
+        self.assertIn("scrollbar-color", html)
         self.assertIn("webawesome.loader.js", html)
         self.assertNotIn("guikit.css", html)
 
