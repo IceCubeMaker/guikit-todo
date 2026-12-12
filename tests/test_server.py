@@ -967,7 +967,7 @@ class ApiTest(unittest.TestCase):
         self.assertIn("512x512", sizes)
         with urllib.request.urlopen(self.base + "/sw.js") as r:
             self.assertEqual(r.status, 200)
-            self.assertIn("guikit-todo-v8", r.read().decode())
+            self.assertIn("guikit-todo-v9", r.read().decode())
         with urllib.request.urlopen(self.base + "/icons/icon-192.png") as r:
             self.assertEqual(r.status, 200)
             self.assertTrue(r.headers.get_content_type() == "image/png")
@@ -1118,6 +1118,114 @@ class ApiTest(unittest.TestCase):
             (datetime.date.today() + datetime.timedelta(days=2)).isoformat(),
         )
 
+    def test_time_blocks_create_validate_and_convert(self):
+        today = datetime.date.today()
+        # blank title is generated from minutes + label
+        status, block = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "kind": "block",
+                "do": today.isoformat(),
+                "minutes": 60,
+                "label": "#home",
+            },
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(block["kind"], "block")
+        self.assertEqual(block["text"], "60 min - #home")
+        self.assertEqual(block["minutes"], 60)
+        self.assertEqual(block["label"], "home")
+        self.assertEqual(block["do"], today.isoformat())
+        self.assertIsNone(block["due"])
+        # validation: label, minutes and date are required
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {"kind": "block", "do": today.isoformat(), "minutes": 30},
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {
+                    "kind": "block",
+                    "do": today.isoformat(),
+                    "label": "home",
+                    "minutes": 0,
+                },
+            )[0],
+            400,
+        )
+        self.assertEqual(
+            self.call(
+                "POST",
+                "/api/todos",
+                {"kind": "block", "label": "home", "minutes": 30},
+            )[0],
+            400,
+        )
+        # blocks cannot be checked off, and never expire away
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + block["id"], {"done": True})[0], 400
+        )
+        self.call(
+            "PATCH",
+            "/api/todos/" + block["id"],
+            {"do": (today - datetime.timedelta(days=3)).isoformat()},
+        )
+        _, items = self.call("GET", "/api/todos")
+        self.assertIn(block["id"], [t["id"] for t in items])
+        # patching minutes/label/start_time works
+        _, updated = self.call(
+            "PATCH",
+            "/api/todos/" + block["id"],
+            {"minutes": 45, "label": "garden", "start_time": "09:30"},
+        )
+        self.assertEqual(updated["minutes"], 45)
+        self.assertEqual(updated["label"], "garden")
+        self.assertEqual(updated["start_time"], "09:30")
+        # blocks cannot be subtasks/dependencies; tasks cannot be subtasks of blocks
+        _, task = self.call("POST", "/api/todos", {"text": "x"})
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + task["id"], {"parent": block["id"]})[0],
+            400,
+        )
+        self.assertEqual(
+            self.call(
+                "PATCH",
+                "/api/todos/" + block["id"],
+                {"kind": "block", "parent": task["id"]},
+            )[0],
+            400,
+        )
+        # converting a task to a block requires minutes + label
+        self.assertEqual(
+            self.call("PATCH", "/api/todos/" + task["id"], {"kind": "block"})[0],
+            400,
+        )
+        _, converted = self.call(
+            "PATCH",
+            "/api/todos/" + task["id"],
+            {
+                "kind": "block",
+                "minutes": 15,
+                "label": "misc",
+                "do": today.isoformat(),
+            },
+        )
+        self.assertEqual(converted["kind"], "block")
+        self.assertEqual(converted["minutes"], 15)
+        # and converting back to a task drops minutes
+        _, back = self.call(
+            "PATCH", "/api/todos/" + task["id"], {"kind": "task", "text": "x again"}
+        )
+        self.assertEqual(back["kind"], "task")
+        self.assertNotIn("minutes", back)
+
     def test_labels_normalized_and_persisted(self):
         _, t = self.call(
             "POST", "/api/todos", {"text": "x", "label": "  #Home   Office  "}
@@ -1236,6 +1344,11 @@ class ApiTest(unittest.TestCase):
         self.assertIn("FAR_LABEL_MIN_DAYS", html)
         self.assertIn("farLabelCounts", html)
         self.assertIn("labelTagHTML", html)
+        # time blocks: editor fields + inline matching-tasks expansion
+        self.assertIn('id="kind-block"', html)
+        self.assertIn('id="task-block-minutes"', html)
+        self.assertIn("blockMatches", html)
+        self.assertIn("data-block-toggle", html)
         self.assertIn("webawesome.loader.js", html)
         self.assertNotIn("guikit.css", html)
 

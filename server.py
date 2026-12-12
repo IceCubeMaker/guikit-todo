@@ -47,13 +47,28 @@ def clean_date(value):
 
 
 def clean_kind(value):
-    """Validate item kind (`task`/`event`/`habit`); empty/None defaults to `task`."""
+    """Validate item kind (`task`/`event`/`habit`/`block`); empty/None -> `task`."""
     if value in (None, ""):
         return "task"
     value = str(value).strip().lower()
-    if value not in ("task", "event", "habit"):
-        raise ValueError("kind must be task, event, or habit")
+    if value not in ("task", "event", "habit", "block"):
+        raise ValueError("kind must be task, event, habit, or block")
     return value
+
+
+def clean_minutes(value):
+    """Validate a time-block length in minutes (1..1440); raise otherwise."""
+    if isinstance(value, bool) or value in (None, ""):
+        raise ValueError("blocks require minutes")
+    try:
+        num = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("minutes must be a positive integer")
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError("minutes must be a positive integer")
+    if num < 1 or num > 1440:
+        raise ValueError("minutes must be between 1 and 1440")
+    return num
 
 
 def clean_time(value):
@@ -187,7 +202,11 @@ def _roll_forward_overdue_task(todo, today=None):
     instead both dates shift by the same delta so they land on today,
     preserving any do->due gap. Idempotent within a day.
     """
-    if todo.get("kind") == "event" or todo.get("repeat_days") or todo.get("done"):
+    if (
+        todo.get("kind") in ("event", "block")
+        or todo.get("repeat_days")
+        or todo.get("done")
+    ):
         return False
     if todo.get("expire", True):
         return False
@@ -231,7 +250,7 @@ def unscheduled_expired(todo, now=None):
     date has passed, the 7-day clock counts from the start date at the
     earliest (never from before it).
     """
-    if todo.get("kind") == "event":
+    if todo.get("kind") in ("event", "block"):
         return False
     if todo.get("do") or todo.get("due"):
         return False
@@ -299,7 +318,7 @@ def _link(items, tid, field, value, relation_key, label):
     if tid is not None and value == tid:
         raise ValueError("task cannot %s itself" % label)
     target = next((t for t in items if t["id"] == value), None)
-    if target is None or target.get("kind") in ("event", "habit"):
+    if target is None or target.get("kind") in ("event", "habit", "block"):
         raise ValueError("no such %s task" % label)
     if tid is not None and value in _descendants(items, tid, relation_key):
         raise ValueError("cannot %s a task that would create a cycle" % label)
@@ -314,7 +333,7 @@ def _after_link(items, tid, value):
     if tid is not None and value == tid:
         raise ValueError("task cannot be after itself")
     target = next((t for t in items if t["id"] == value), None)
-    if target is None or target.get("kind") in ("event", "habit"):
+    if target is None or target.get("kind") in ("event", "habit", "block"):
         raise ValueError("no such predecessor task")
     if tid is not None and value in _descendants(items, tid, "after_id"):
         raise ValueError("cannot be after a task that would create a cycle")
@@ -335,9 +354,9 @@ def expired(todo, today=None):
 
     Tasks expire by default: only an explicit `expire: false` keeps them around.
     Recurring habits aren't expired away by scheduled-day checks.
-    Events are never expired away.
+    Events and time blocks are never expired away.
     """
-    if todo.get("kind") == "event":
+    if todo.get("kind") in ("event", "block"):
         return False
     if todo.get("repeat_days"):
         return False
@@ -352,7 +371,7 @@ FINISHED_TTL = 86400
 
 def finished_expired(todo, now=None):
     """True when a finished task was checked off at least a day ago."""
-    if not todo.get("done") or todo.get("kind") in ("event", "habit"):
+    if not todo.get("done") or todo.get("kind") in ("event", "habit", "block"):
         return False
     try:
         done_at = float(todo.get("done_at") or 0)
@@ -455,7 +474,7 @@ class Store:
                     t["unscheduled_since"] = float(t["unscheduled_since"])
                 except (TypeError, ValueError):
                     t["unscheduled_since"] = time.time()
-            if t.get("kind") in ("event", "habit") or not t.get("done"):
+            if t.get("kind") in ("event", "habit", "block") or not t.get("done"):
                 t["done_at"] = None
             elif t.get("done_at") in (None, ""):
                 # legacy finished task: give it a full day in Finished
@@ -467,6 +486,13 @@ class Store:
                     t["done_at"] = time.time()
             t["done_when"] = clean_text_field(t.get("done_when"), 280)
             t["label"] = clean_label(t.get("label"))
+            if t.get("kind") == "block":
+                try:
+                    t["minutes"] = clean_minutes(t.get("minutes"))
+                except ValueError:
+                    t["minutes"] = 60
+            else:
+                t.pop("minutes", None)
             if not t.get("done"):
                 t["finish_quality"] = None
             elif t.get("finish_quality") not in ("full", "good_enough"):
@@ -499,12 +525,28 @@ class Store:
                     t["unscheduled_since"] = None
                 elif not t.get("unscheduled_since"):
                     t["unscheduled_since"] = time.time()
+            if t.get("kind") == "block":
+                t["parent"] = None
+                t["depends_on"] = None
+                t["after_id"] = None
+                t["repeat_days"] = None
+                t["plan"] = ""
+                t["done_when"] = ""
+                t["event_date"] = None
+                t["end_date"] = None
+                t["location"] = ""
+                t["notes"] = ""
+                t["unscheduled_since"] = None
         # links must point at plain tasks (guards older/hand-edited data)
         by_id = {t["id"]: t for t in items}
         for t in items:
             for key in ("parent", "depends_on", "after_id"):
                 target = by_id.get(t.get(key) or "")
-                if target is not None and target.get("kind") in ("event", "habit"):
+                if target is not None and target.get("kind") in (
+                    "event",
+                    "habit",
+                    "block",
+                ):
                     t[key] = None
         return items
 
@@ -584,9 +626,10 @@ class Store:
         after_id=None,
         done_when="",
         label="",
+        minutes=None,
     ):
         text = (text or "").strip()
-        if not text:
+        if not text and kind != "block":
             raise ValueError("empty text")
         with self.lock:
             raw_kind = kind
@@ -635,6 +678,59 @@ class Store:
                 todo["after_id"] = None
                 todo["done_when"] = clean_text_field(done_when, 280)
                 todo["label"] = clean_label(label)
+                todo["finish_quality"] = None
+                self.items.append(todo)
+                self._save()
+                return todo
+            if kind == "block":
+                if (
+                    parent not in (None, "")
+                    or depends_on not in (None, "")
+                    or after_id not in (None, "")
+                ):
+                    raise ValueError(
+                        "blocks cannot be a subtask, depend on a task, or be after a task"
+                    )
+                block_minutes = clean_minutes(minutes)
+                block_label = clean_label(label)
+                if not block_label:
+                    raise ValueError("blocks require a label")
+                block_date = clean_date(do) or clean_date(due)
+                if not block_date:
+                    raise ValueError("blocks require a date")
+                if not text:
+                    text = "%d min - #%s" % (block_minutes, block_label)
+                created = time.time()
+                todo = {
+                    "id": uuid.uuid4().hex[:12],
+                    "text": text,
+                    "done": False,
+                    "created": created,
+                    "kind": "block",
+                    "event_date": None,
+                    "end_date": None,
+                    "start_time": clean_time(start_time),
+                    "end_time": None,
+                    "location": "",
+                    "notes": "",
+                    "do": block_date,
+                    "due": None,
+                    "start": None,
+                    "expire": False,
+                    "parent": None,
+                    "depends_on": None,
+                    "repeat_days": None,
+                    "auto_reschedule": False,
+                    "allow_in_advance": False,
+                    "done_at": None,
+                    "updated_at": created,
+                    "unscheduled_since": None,
+                }
+                todo["plan"] = ""
+                todo["after_id"] = None
+                todo["done_when"] = ""
+                todo["label"] = block_label
+                todo["minutes"] = block_minutes
                 todo["finish_quality"] = None
                 self.items.append(todo)
                 self._save()
@@ -820,12 +916,83 @@ class Store:
                             "finish_quality": None,
                         }
                     )
+                    new.pop("minutes", None)
                     if fields.get("done"):
                         scheduled = eff_due or eff_do
                         today_iso = datetime.date.today().isoformat()
                         if scheduled and scheduled > today_iso and not allow_in_advance:
                             raise ValueError("cannot check off in advance")
                         _reschedule_habit(new, interval)
+                    new["updated_at"] = time.time()
+                    todo.clear()
+                    todo.update(new)
+                    self._save()
+                    return todo
+                if kind_new == "block":
+                    if fields.get("done"):
+                        raise ValueError("time blocks cannot be checked off")
+                    if (
+                        fields.get("parent") not in (None, "")
+                        or fields.get("depends_on") not in (None, "")
+                        or fields.get("after_id") not in (None, "")
+                    ):
+                        raise ValueError(
+                            "blocks cannot be a subtask, depend on a task, or be after a task"
+                        )
+                    eff_minutes = clean_minutes(
+                        fields["minutes"]
+                        if "minutes" in fields
+                        else todo.get("minutes")
+                    )
+                    eff_label = clean_label(
+                        fields["label"] if "label" in fields else todo.get("label")
+                    )
+                    if not eff_label:
+                        raise ValueError("blocks require a label")
+                    if "do" in fields:
+                        eff_do = clean_date(fields["do"])
+                    elif "due" in fields:
+                        eff_do = clean_date(fields["due"])
+                    else:
+                        eff_do = (
+                            todo.get("do") or todo.get("due") or todo.get("event_date")
+                        )
+                    if not eff_do:
+                        raise ValueError("blocks require a date")
+                    eff_start = clean_time(
+                        fields["start_time"]
+                        if "start_time" in fields
+                        else (
+                            todo.get("start_time")
+                            if old_kind in ("block", "event")
+                            else None
+                        )
+                    )
+                    new.update(
+                        {
+                            "kind": "block",
+                            **empty_event_fields(),
+                            "do": eff_do,
+                            "due": None,
+                            "start": None,
+                            "expire": False,
+                            "parent": None,
+                            "depends_on": None,
+                            "repeat_days": None,
+                            "auto_reschedule": False,
+                            "allow_in_advance": False,
+                            "done": False,
+                            "done_at": None,
+                            "plan": "",
+                            "after_id": None,
+                            "done_when": "",
+                            "finish_quality": None,
+                            "unscheduled_since": None,
+                        }
+                    )
+                    new["label"] = eff_label
+                    new["minutes"] = eff_minutes
+                    new["start_time"] = eff_start
                     new["updated_at"] = time.time()
                     todo.clear()
                     todo.update(new)
@@ -878,6 +1045,7 @@ class Store:
                             "unscheduled_since": None,
                         }
                     )
+                    new.pop("minutes", None)
                     new["label"] = clean_label(
                         fields["label"] if "label" in fields else todo.get("label")
                     )
@@ -952,6 +1120,7 @@ class Store:
                     new["done"] = False
                 new["kind"] = "task"
                 new.pop("repeat_from_completion", None)
+                new.pop("minutes", None)
                 new.update(empty_event_fields())
                 if old_kind == "habit":
                     new["repeat_days"] = None
@@ -1153,6 +1322,7 @@ class Handler(BaseHTTPRequestHandler):
                     after_id=body.get("after_id"),
                     done_when=body.get("done_when"),
                     label=body.get("label"),
+                    minutes=body.get("minutes"),
                 )
             except ValueError as exc:
                 return self._json({"error": str(exc)}, 400)

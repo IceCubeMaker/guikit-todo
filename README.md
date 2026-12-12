@@ -77,6 +77,14 @@ Python server that persists items to a JSON file.
   items share the label — the `#label` group sits at its soonest member's place in the timeline
   and sorts by date inside; labels with only 1–2 far-out items stay in their date buckets, as
   do near-term (under 7 days) items regardless of label.
+- **Time blocks:** switch the sheet's type to **Block** to plan "spend X minutes on #label"
+  (date + minutes + label required, optional start time and title; blank titles become
+  `60 min - #home`-style generated text). A block sits in its day's group like an event (no
+  checkbox, never expires); its **N tasks** button expands the open top-level tasks carrying
+  that label — soonest first, including far-future ones, which is the point: you commit time
+  to the group without scheduling every task. Checking tasks off inside the block works as
+  normal; the block itself is removed by swiping it away when spent. Blocks can be converted
+  to/from other kinds in the editor (converting to a block requires minutes + label).
 - **Plan + After task:** an optional if–then plan line (“After coffee, I will …”, shown as small
   text above the title) for tasks/habits, and an *After task* ordering link — the Next-step slot
   won't offer a task until its predecessor is done, though manual checkoff isn't blocked by it.
@@ -122,7 +130,7 @@ deploy/              systemd unit used to host it on franz2
 | Method | Path | Body | Does |
 |---|---|---|---|
 | `GET` | `/api/todos` | — | list all to-dos |
-| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "auto_reschedule": false, "allow_in_advance": false, "kind": "task", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "...", "label": "home"}` | create one (`start`/`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`auto_reschedule`/`allow_in_advance`/`label` optional; `kind` defaults to `task`; `expire` defaults to `true`, repeat/start options default `false`, `repeat_days` blank = one-off; events require `event_date`) |
+| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "auto_reschedule": false, "allow_in_advance": false, "kind": "task", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "...", "label": "home", "minutes": 60}` | create one (`start`/`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`auto_reschedule`/`allow_in_advance`/`label`/`minutes` optional; `kind` defaults to `task`; `expire` defaults to `true`, repeat/start options default `false`, `repeat_days` blank = one-off; events require `event_date`; blocks require a date, minutes, and a label) |
 | `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"start": "YYYY-MM-DD" or null, "do": "YYYY-MM-DD" or null, "due": "YYYY-MM-DD" or null}` / `{"repeat_days": N or null, "auto_reschedule": true, "allow_in_advance": true} / `{"kind": "event", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "..."} / {"kind": "task"}`` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` / `{"label": "home" or null}` | update one (`null` clears a date/link/label; habit checkoff reschedules) |
 | `DELETE` | `/api/todos/<id>` | — | delete one (subtasks promoted; dependency links cleared) |
 | `POST` | `/api/import` | `{"mode": "replace"\|"merge", "items": [...]}` | import exported items atomically (validated like stored data) |
@@ -130,8 +138,8 @@ deploy/              systemd unit used to host it on franz2
 A task is `{id, text, done, created, kind, start, do, due, expire, parent, depends_on, repeat_days, label,
 unscheduled_since,
 event_date, end_date, start_time, end_time, location,
-notes, done_at, updated_at}` (`done_at` is set when a task is checked off, cleared on uncheck;
-`updated_at` stamps every create/edit — the merge key for future local/sync modes); `kind` is `task` (default), `event`, or `habit` (habits require `repeat_days`, scheduled on
+notes, minutes (blocks only), done_at, updated_at}` (`done_at` is set when a task is checked off, cleared on uncheck;
+`updated_at` stamps every create/edit — the merge key for future local/sync modes); `kind` is `task` (default), `event`, `habit`, or `block` (habits require `repeat_days`, scheduled on
 `due` else `do`); `start`/`do`/`due`/`event_date`/`end_date` are
 `YYYY-MM-DD` strings or `null`, `start_time`/`end_time` are `HH:MM` or `null`.
 `start` blocks checking off before that date; `expire` (default `true`) makes a task vanish once

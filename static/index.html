@@ -609,6 +609,7 @@
       #task-fields,
       #event-fields,
       #habit-fields,
+      #block-fields,
       #plan-field,
       #label-field {
         display: flex;
@@ -618,6 +619,7 @@
       #task-fields[hidden],
       #event-fields[hidden],
       #habit-fields[hidden],
+      #block-fields[hidden],
       #plan-field[hidden] {
         display: none;
       }
@@ -670,6 +672,23 @@
         color: var(--gk-accent2);
         font-size: 11.5px;
         vertical-align: 1px;
+      }
+      .block-bullet {
+        color: var(--gk-accent2);
+      }
+      .block-toggle {
+        margin-left: auto;
+        flex: 0 0 auto;
+      }
+      .block-empty {
+        margin-left: auto;
+        color: var(--gk-dim);
+        font-size: 11.5px;
+      }
+      .block-more {
+        padding: 8px 4px;
+        color: var(--gk-dim);
+        font-size: calc(12.5px * var(--gk-font-k, 1));
       }
       .next-slot .group-title {
         color: var(--gk-accent);
@@ -1012,6 +1031,18 @@
               ><wa-icon name="bolt"></wa-icon
               ><span class="sym-text">Habit</span></wa-button
             >
+            <wa-button
+              id="kind-block"
+              type="button"
+              size="s"
+              appearance="outlined"
+              variant="neutral"
+              aria-pressed="false"
+              aria-label="Time block"
+              title="Time block"
+              ><wa-icon name="clock"></wa-icon
+              ><span class="sym-text">Block</span></wa-button
+            >
           </div>
           <div id="task-fields">
             <div class="editgrid">
@@ -1195,6 +1226,45 @@
               automatically.</small
             >
           </div>
+          <div id="block-fields" hidden>
+            <div class="editgrid">
+              <label class="dfield"
+                ><span class="field-label"
+                  ><span class="sym-text">Date</span></span
+                ><wa-input
+                  class="field"
+                  id="task-block-date"
+                  type="date"
+                ></wa-input
+              ></label>
+              <label class="dfield"
+                ><span class="field-label"
+                  ><span class="sym-text">Minutes</span></span
+                ><wa-input
+                  class="field"
+                  id="task-block-minutes"
+                  type="number"
+                  min="1"
+                  max="1440"
+                  step="1"
+                  placeholder="60"
+                ></wa-input
+              ></label>
+              <label class="dfield"
+                ><span class="field-label"
+                  ><span class="sym-text">Start time (optional)</span></span
+                ><wa-input
+                  class="field"
+                  id="task-block-start-time"
+                  type="time"
+                ></wa-input
+              ></label>
+            </div>
+            <small class="sym-helper"
+              >Plan a session for a label: tap the block in the list to work
+              through its tasks.</small
+            >
+          </div>
           <div id="label-field">
             <label class="dfield"
               ><span class="field-label"
@@ -1247,9 +1317,14 @@
           kindTaskBtn = $("kind-task"),
           kindEventBtn = $("kind-event"),
           kindHabitBtn = $("kind-habit"),
+          kindBlockBtn = $("kind-block"),
           taskFieldsEl = $("task-fields"),
           eventFieldsEl = $("event-fields"),
           habitFieldsEl = $("habit-fields"),
+          blockFieldsEl = $("block-fields"),
+          blockDateEl = $("task-block-date"),
+          blockMinutesEl = $("task-block-minutes"),
+          blockStartEl = $("task-block-start-time"),
           planFieldEl = $("plan-field"),
           planEl = $("task-plan"),
           doneWhenEl = $("task-done-when"),
@@ -1419,12 +1494,16 @@
           return t.kind === "habit" || !!t.repeat_days;
         }
 
+        function isBlock(t) {
+          return t.kind === "block";
+        }
+
         function itemDate(t) {
           return isEvent(t) ? t.event_date || null : taskDate(t);
         }
 
         function isExpired(t) {
-          if (isEvent(t) || isHabit(t)) return false;
+          if (isEvent(t) || isHabit(t) || isBlock(t)) return false;
           if (t.expire === false || t.done) return false;
           var d = parseDate(taskDate(t));
           return d ? d < today() : false;
@@ -1507,6 +1586,7 @@
         }
 
         // ── rendering ─────────────────────────────────────────────────────
+        var expandedBlocks = {};
         var visibleTodos = [];
         var renderedStartBlockedIds = "";
         var searchQuery = "";
@@ -1668,7 +1748,7 @@
         }
 
         function actionableNow(t) {
-          if (isEvent(t) || t.done) return false;
+          if (isEvent(t) || isBlock(t) || t.done) return false;
           if (startBlocked(t) || blockedByDependency(t)) return false;
           if (t.after_id) {
             var predecessor = todos.find(function (x) {
@@ -1713,7 +1793,7 @@
 
         function upcomingCandidate() {
           var pool = visibleTodos.filter(function (t) {
-            if (isEvent(t) || t.done) return false;
+            if (isEvent(t) || isBlock(t) || t.done) return false;
             if (startBlocked(t) || blockedByDependency(t)) return false;
             var d = dayDelta(itemDate(t));
             return d !== null && d > 0;
@@ -1754,7 +1834,7 @@
         // Labels revealed by swiping: right = good enough, left = delete.
         function swipeHintsHTML(t) {
           var good =
-            !isEvent(t) && !t.done
+            !isEvent(t) && !isBlock(t) && !t.done
               ? '<span class="swipe-hint swipe-good" aria-hidden="true">' +
                 '<span class="swipe-hint-inner">' +
                 (isHabit(t) ? "Good enough for today" : "Good enough for now") +
@@ -1765,6 +1845,84 @@
             '<span class="swipe-hint swipe-delete" aria-hidden="true">' +
             '<span class="swipe-hint-inner">\u2715 Delete</span></span>'
           );
+        }
+
+        // Tasks a time block can pull in: open top-level items carrying
+        // the block's label, soonest first (dates only order them; the
+        // block itself is what brings them into today).
+        function blockMatches(b) {
+          var lk = labelKey(b);
+          if (!lk) return [];
+          return todos
+            .filter(function (t) {
+              return (
+                !t.done &&
+                !isEvent(t) &&
+                !isBlock(t) &&
+                labelKey(t) === lk &&
+                !parentOfVisible(t)
+              );
+            })
+            .sort(function (a, c) {
+              var da = parseDate(displayDate(a)),
+                db = parseDate(displayDate(c));
+              var ta = da ? da.getTime() : Infinity,
+                tb = db ? db.getTime() : Infinity;
+              return ta - tb || a.created - c.created;
+            });
+        }
+
+        function blockRowHTML(t) {
+          var matches = blockMatches(t);
+          var expanded = !!expandedBlocks[t.id];
+          var generated = /^\d+ min - #/.test(t.text || "");
+          var titleHTML = generated
+            ? "<b>" + esc(t.minutes) + "m</b>"
+            : "<b>" + esc(t.text) + "</b>";
+          var toggle = matches.length
+            ? '<wa-button class="block-toggle" type="button" size="s" appearance="plain" variant="neutral" data-block-toggle="' +
+              t.id +
+              '" aria-expanded="' +
+              (expanded ? "true" : "false") +
+              '">' +
+              (expanded
+                ? "Hide tasks"
+                : matches.length +
+                  (matches.length === 1 ? " task" : " tasks")) +
+              "</wa-button>"
+            : '<span class="block-empty">no tasks yet</span>';
+          var html =
+            '<div class="row block" data-id="' +
+            t.id +
+            '">' +
+            swipeHintsHTML(t) +
+            '<span class="bullet block-bullet" aria-hidden="true">\u25f7</span>' +
+            '<div class="row-main edit" role="button" tabindex="0" title="Edit time block">' +
+            titleHTML +
+            (t.start_time
+              ? '<span class="event-tag">' + esc(t.start_time) + "</span>"
+              : "") +
+            labelTagHTML(t) +
+            toggle +
+            "</div>" +
+            "</div>";
+          if (expanded && matches.length) {
+            html +=
+              '<div class="subtasks block-tasks">' +
+              matches
+                .slice(0, 10)
+                .map(function (x) {
+                  return rowHTML(x, 1);
+                })
+                .join("") +
+              (matches.length > 10
+                ? '<div class="block-more">+' +
+                  (matches.length - 10) +
+                  " more</div>"
+                : "") +
+              "</div>";
+          }
+          return html;
         }
 
         function eventRowHTML(t) {
@@ -1877,6 +2035,7 @@
         }
 
         function rowHTML(t, depth, finishedMode) {
+          if (isBlock(t)) return blockRowHTML(t);
           if (isEvent(t)) return eventRowHTML(t);
           if (isHabit(t)) return habitRowHTML(t);
           depth = depth || 0;
@@ -2094,13 +2253,13 @@
               var progressHTML = "";
               if (key === "today" && !searchQuery) {
                 var todayRoots = visible.filter(function (t) {
-                  if (isEvent(t) || isHabit(t)) return false;
+                  if (isEvent(t) || isHabit(t) || isBlock(t)) return false;
                   if (bucket(t).key !== "today") return false;
                   return !parentOfVisible(t);
                 });
                 var sectionTasks = withSubtasks(todayRoots).filter(
                   function (t) {
-                    return !isEvent(t) && !isHabit(t);
+                    return !isEvent(t) && !isHabit(t) && !isBlock(t);
                   },
                 );
                 var totalToday = sectionTasks.length;
@@ -2306,11 +2465,18 @@
 
         function setComposerKind(kind) {
           composerKind =
-            kind === "event" ? "event" : kind === "habit" ? "habit" : "task";
+            kind === "event"
+              ? "event"
+              : kind === "habit"
+                ? "habit"
+                : kind === "block"
+                  ? "block"
+                  : "task";
           [
             [kindTaskBtn, composerKind === "task"],
             [kindEventBtn, composerKind === "event"],
             [kindHabitBtn, composerKind === "habit"],
+            [kindBlockBtn, composerKind === "block"],
           ].forEach(function (pair) {
             pair[0].setAttribute("appearance", pair[1] ? "filled" : "outlined");
             pair[0].setAttribute("variant", pair[1] ? "brand" : "neutral");
@@ -2319,13 +2485,17 @@
           taskFieldsEl.hidden = composerKind !== "task";
           eventFieldsEl.hidden = composerKind !== "event";
           habitFieldsEl.hidden = composerKind !== "habit";
-          planFieldEl.hidden = composerKind === "event";
+          blockFieldsEl.hidden = composerKind !== "block";
+          planFieldEl.hidden =
+            composerKind === "event" || composerKind === "block";
           textEl.placeholder =
             composerKind === "event"
               ? "+ Event"
               : composerKind === "habit"
                 ? "+ Habit"
-                : "+ Task";
+                : composerKind === "block"
+                  ? "+ Block (title optional)"
+                  : "+ Task";
         }
 
         kindTaskBtn.addEventListener("click", function () {
@@ -2338,6 +2508,11 @@
           if (!habitDateEl.value)
             habitDateEl.value = dueEl.value || doEl.value || todayISO();
           setComposerKind("habit");
+        });
+        kindBlockBtn.addEventListener("click", function () {
+          if (!blockDateEl.value)
+            blockDateEl.value = dueEl.value || doEl.value || todayISO();
+          setComposerKind("block");
         });
 
         function reachable(id, key) {
@@ -2548,8 +2723,17 @@
         function fillForm(t) {
           textEl.value = t ? t.text : "";
           setComposerKind(
-            t && isEvent(t) ? "event" : t && isHabit(t) ? "habit" : "task",
+            t && isEvent(t)
+              ? "event"
+              : t && isHabit(t)
+                ? "habit"
+                : t && isBlock(t)
+                  ? "block"
+                  : "task",
           );
+          blockDateEl.value = (t && (t.do || t.due)) || "";
+          blockMinutesEl.value = t && t.minutes ? String(t.minutes) : "";
+          blockStartEl.value = (t && t.start_time) || "";
           habitDateEl.value = (t && (t.due || t.do)) || "";
           eventDateEl.value = (t && t.event_date) || "";
           eventEndDateEl.value =
@@ -2570,7 +2754,7 @@
           var parentBlocked = selfId ? reachable(selfId, "parent") : {};
           parentPicker.setContext(
             todos.filter(function (x) {
-              return !isEvent(x) && !isHabit(x);
+              return !isEvent(x) && !isHabit(x) && !isBlock(x);
             }),
             parentBlocked,
             t && t.parent ? t.parent : "",
@@ -2578,7 +2762,7 @@
           var depBlocked = selfId ? reachable(selfId, "depends_on") : {};
           dependencyPicker.setContext(
             todos.filter(function (x) {
-              return !isEvent(x) && !isHabit(x);
+              return !isEvent(x) && !isHabit(x) && !isBlock(x);
             }),
             depBlocked,
             t && t.depends_on ? t.depends_on : "",
@@ -2590,7 +2774,7 @@
           var afterBlocked = selfId ? reachable(selfId, "after_id") : {};
           afterPicker.setContext(
             todos.filter(function (x) {
-              return !isEvent(x) && !isHabit(x);
+              return !isEvent(x) && !isHabit(x) && !isBlock(x);
             }),
             afterBlocked,
             t && t.after_id ? t.after_id : "",
@@ -2614,6 +2798,16 @@
           if (document.activeElement) document.activeElement.blur();
         }
 
+        function blockText(text) {
+          var mins = Number(blockMinutesEl.value);
+          var lab = cleanLabel(labelEl.value);
+          var generated =
+            (mins ? mins + " min - " : "") + (lab ? "#" + lab : "block");
+          var t = (text || "").trim();
+          if (!t || /^\d+ min - #/.test(t)) return generated;
+          return t;
+        }
+
         function buildFormBody(text) {
           return composerKind === "habit"
             ? {
@@ -2627,38 +2821,48 @@
                 done_when: doneWhenEl.value.trim(),
                 label: labelEl.value.trim(),
               }
-            : composerKind === "event"
+            : composerKind === "block"
               ? {
-                  text: text,
-                  kind: "event",
-                  event_date: eventDateEl.value || null,
-                  end_date: eventEndDateEl.value || null,
-                  start_time: eventStartTimeEl.value || null,
-                  end_time: eventEndTimeEl.value || null,
-                  location: locationEl.value.trim(),
-                  notes: notesEl.value.trim(),
+                  text: blockText(text),
+                  kind: "block",
+                  do: blockDateEl.value || todayISO(),
+                  due: null,
+                  minutes: Number(blockMinutesEl.value),
+                  start_time: blockStartEl.value || null,
                   label: labelEl.value.trim(),
                 }
-              : {
-                  text: text,
-                  kind: "task",
-                  start: startEl.value || null,
-                  do: doEl.value || null,
-                  due: dueEl.value || null,
-                  expire: expireEl.checked,
-                  parent: parentPicker.value || null,
-                  depends_on: dependencyPicker.value || null,
-                  plan: planEl.value.trim(),
-                  after_id: afterPicker.value || null,
-                  done_when: doneWhenEl.value.trim(),
-                  label: labelEl.value.trim(),
-                };
+              : composerKind === "event"
+                ? {
+                    text: text,
+                    kind: "event",
+                    event_date: eventDateEl.value || null,
+                    end_date: eventEndDateEl.value || null,
+                    start_time: eventStartTimeEl.value || null,
+                    end_time: eventEndTimeEl.value || null,
+                    location: locationEl.value.trim(),
+                    notes: notesEl.value.trim(),
+                    label: labelEl.value.trim(),
+                  }
+                : {
+                    text: text,
+                    kind: "task",
+                    start: startEl.value || null,
+                    do: doEl.value || null,
+                    due: dueEl.value || null,
+                    expire: expireEl.checked,
+                    parent: parentPicker.value || null,
+                    depends_on: dependencyPicker.value || null,
+                    plan: planEl.value.trim(),
+                    after_id: afterPicker.value || null,
+                    done_when: doneWhenEl.value.trim(),
+                    label: labelEl.value.trim(),
+                  };
         }
 
         $("task-form").addEventListener("submit", function (e) {
           e.preventDefault();
           var text = textEl.value.trim();
-          if (!text) {
+          if (!text && composerKind !== "block") {
             toast(
               composerKind === "event"
                 ? "Type an event name first"
@@ -2678,6 +2882,18 @@
             toast("Set how often it repeats (days)");
             repeatEl.focus();
             return;
+          }
+          if (composerKind === "block") {
+            if (!blockMinutesEl.value) {
+              toast("Set how many minutes the block is");
+              blockMinutesEl.focus();
+              return;
+            }
+            if (!cleanLabel(labelEl.value)) {
+              toast("Pick a label for this block");
+              labelEl.focus();
+              return;
+            }
           }
           var body = buildFormBody(text);
           if (editingId) {
@@ -2717,7 +2933,7 @@
           });
           if (!t || t.done) return;
           var text = textEl.value.trim();
-          if (!text) {
+          if (!text && composerKind !== "block") {
             toast("Type a task first");
             textEl.focus();
             return;
@@ -2727,9 +2943,24 @@
             repeatEl.focus();
             return;
           }
+          if (composerKind === "block") {
+            if (!blockMinutesEl.value) {
+              toast("Set how many minutes the block is");
+              blockMinutesEl.focus();
+              return;
+            }
+            if (!cleanLabel(labelEl.value)) {
+              toast("Pick a label for this block");
+              labelEl.focus();
+              return;
+            }
+          }
           // Save editor edits together with scheduling for today.
           var body = buildFormBody(text);
-          if (composerKind === "event") {
+          if (composerKind === "block") {
+            body.do = todayISO();
+            body.due = null;
+          } else if (composerKind === "event") {
             body.event_date = todayISO();
             body.end_date = todayISO();
           } else if (composerKind === "habit") {
@@ -3046,6 +3277,7 @@
                 !!swipeTask &&
                 !swipeTask.done &&
                 !isEvent(swipeTask) &&
+                !isBlock(swipeTask) &&
                 !inAdvanceBlocked(swipeTask),
               goodHint: row.querySelector(".swipe-good"),
               deleteHint: row.querySelector(".swipe-delete"),
@@ -3143,6 +3375,14 @@
                 noDateExpanded ? "1" : "0",
               );
             } catch (err) {}
+            render();
+            return;
+          }
+          var blockToggle = e.target.closest("[data-block-toggle]");
+          if (blockToggle) {
+            var bid = blockToggle.getAttribute("data-block-toggle");
+            if (expandedBlocks[bid]) delete expandedBlocks[bid];
+            else expandedBlocks[bid] = true;
             render();
             return;
           }
