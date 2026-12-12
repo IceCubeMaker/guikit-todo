@@ -77,6 +77,16 @@ def clean_text_field(value, max_length):
     return str(value).strip()[:max_length]
 
 
+def clean_label(value):
+    """Clean the optional single label: trimmed, leading '#' stripped,
+    inner whitespace collapsed, capped; empty/None -> ''."""
+    if value is None:
+        return ""
+    text = str(value).strip().lstrip("#").strip()
+    text = " ".join(text.split())
+    return text[:40]
+
+
 def clean_event_fields(event_date, end_date, start_time, end_time, location, notes):
     """Validate/normalize event fields. `event_date` is required."""
     event_date = clean_date(event_date)
@@ -456,6 +466,7 @@ class Store:
                 except (TypeError, ValueError):
                     t["done_at"] = time.time()
             t["done_when"] = clean_text_field(t.get("done_when"), 280)
+            t["label"] = clean_label(t.get("label"))
             if not t.get("done"):
                 t["finish_quality"] = None
             elif t.get("finish_quality") not in ("full", "good_enough"):
@@ -572,6 +583,7 @@ class Store:
         plan="",
         after_id=None,
         done_when="",
+        label="",
     ):
         text = (text or "").strip()
         if not text:
@@ -622,6 +634,7 @@ class Store:
                 todo["plan"] = clean_text_field(plan, 280)
                 todo["after_id"] = None
                 todo["done_when"] = clean_text_field(done_when, 280)
+                todo["label"] = clean_label(label)
                 todo["finish_quality"] = None
                 self.items.append(todo)
                 self._save()
@@ -662,6 +675,7 @@ class Store:
                 todo["plan"] = ""
                 todo["after_id"] = None
                 todo["done_when"] = ""
+                todo["label"] = clean_label(label)
                 todo["finish_quality"] = None
                 self.items.append(todo)
                 self._save()
@@ -698,6 +712,7 @@ class Store:
             todo["plan"] = clean_text_field(plan, 280)
             todo["after_id"] = after_id
             todo["done_when"] = clean_text_field(done_when, 280)
+            todo["label"] = clean_label(label)
             todo["finish_quality"] = None
             self.items.append(todo)
             self._save()
@@ -763,6 +778,9 @@ class Store:
                         else (todo.get("done_when") if old_kind == "habit" else ""),
                         280,
                     )
+                    eff_label = clean_label(
+                        fields["label"] if "label" in fields else todo.get("label")
+                    )
                     eff_do = clean_date(
                         fields["do"] if "do" in fields else todo.get("do")
                     )
@@ -798,6 +816,7 @@ class Store:
                             "plan": eff_plan,
                             "after_id": None,
                             "done_when": eff_done_when,
+                            "label": eff_label,
                             "finish_quality": None,
                         }
                     )
@@ -859,6 +878,9 @@ class Store:
                             "unscheduled_since": None,
                         }
                     )
+                    new["label"] = clean_label(
+                        fields["label"] if "label" in fields else todo.get("label")
+                    )
                     new["updated_at"] = time.time()
                     todo.clear()
                     todo.update(new)
@@ -904,6 +926,8 @@ class Store:
                     new["plan"] = clean_text_field(fields["plan"], 280)
                 if "done_when" in fields:
                     new["done_when"] = clean_text_field(fields["done_when"], 280)
+                if "label" in fields:
+                    new["label"] = clean_label(fields["label"])
                 if fields.get("finish_quality") not in (None, "") and fields.get(
                     "finish_quality"
                 ) not in ("full", "good_enough"):
@@ -1128,6 +1152,7 @@ class Handler(BaseHTTPRequestHandler):
                     plan=body.get("plan"),
                     after_id=body.get("after_id"),
                     done_when=body.get("done_when"),
+                    label=body.get("label"),
                 )
             except ValueError as exc:
                 return self._json({"error": str(exc)}, 400)

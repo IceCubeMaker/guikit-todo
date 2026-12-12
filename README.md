@@ -68,10 +68,15 @@ Python server that persists items to a JSON file.
   a task is rescheduled to its due date when that date is in the future (`do` becomes the due
   date), otherwise it is unscheduled (`do`/`due` cleared, restarting the 7-day unscheduled
   clock). For habits, swiping right counts as today's checkoff and advances to the next
-  occurrence just like a full checkoff. (The API still records
-  `finish_quality: "good_enough"` for habit checkoffs sent that way.) To bring an item back
-  instead, the editor's **Schedule for today** button saves any edits and schedules it for
-  today.
+  occurrence just like a full checkoff. (The API still accepts `finish_quality` on checkoff
+  for compatibility.) To bring an item back instead, the editor's **Schedule for today** button
+  saves any edits and schedules it for today.
+- **Labels:** every kind carries one optional *Label* (editor field; a leading `#` is stripped,
+  case-insensitive grouping). Rows show a muted `#label` tag and search matches labels. Tasks
+  dated **7+ days out** are grouped by label instead of by date bucket when 3 or more far-out
+  items share the label — the `#label` group sits at its soonest member's place in the timeline
+  and sorts by date inside; labels with only 1–2 far-out items stay in their date buckets, as
+  do near-term (under 7 days) items regardless of label.
 - **Plan + After task:** an optional if–then plan line (“After coffee, I will …”, shown as small
   text above the title) for tasks/habits, and an *After task* ordering link — the Next-step slot
   won't offer a task until its predecessor is done, though manual checkoff isn't blocked by it.
@@ -117,12 +122,12 @@ deploy/              systemd unit used to host it on franz2
 | Method | Path | Body | Does |
 |---|---|---|---|
 | `GET` | `/api/todos` | — | list all to-dos |
-| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "auto_reschedule": false, "allow_in_advance": false, "kind": "task", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "..."}` | create one (`start`/`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`auto_reschedule`/`allow_in_advance` optional; `kind` defaults to `task`; `expire` defaults to `true`, repeat/start options default `false`, `repeat_days` blank = one-off; events require `event_date`) |
-| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"start": "YYYY-MM-DD" or null, "do": "YYYY-MM-DD" or null, "due": "YYYY-MM-DD" or null}` / `{"repeat_days": N or null, "auto_reschedule": true, "allow_in_advance": true} / `{"kind": "event", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "..."} / {"kind": "task"}`` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` | update one (`null` clears a date/link; habit checkoff reschedules) |
+| `POST` | `/api/todos` | `{"text": "...", "do": "YYYY-MM-DD", "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "expire": true, "parent": "<id>", "depends_on": "<id>", "repeat_days": N, "auto_reschedule": false, "allow_in_advance": false, "kind": "task", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "...", "label": "home"}` | create one (`start`/`do`/`due`/`expire`/`parent`/`depends_on`/`repeat_days`/`auto_reschedule`/`allow_in_advance`/`label` optional; `kind` defaults to `task`; `expire` defaults to `true`, repeat/start options default `false`, `repeat_days` blank = one-off; events require `event_date`) |
+| `PATCH` | `/api/todos/<id>` | `{"done": true}` / `{"text": "..."}` / `{"start": "YYYY-MM-DD" or null, "do": "YYYY-MM-DD" or null, "due": "YYYY-MM-DD" or null}` / `{"repeat_days": N or null, "auto_reschedule": true, "allow_in_advance": true} / `{"kind": "event", "event_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "location": "...", "notes": "..."} / {"kind": "task"}`` / `{"parent": "<id> or null", "depends_on": "<id> or null"}` / `{"label": "home" or null}` | update one (`null` clears a date/link/label; habit checkoff reschedules) |
 | `DELETE` | `/api/todos/<id>` | — | delete one (subtasks promoted; dependency links cleared) |
 | `POST` | `/api/import` | `{"mode": "replace"\|"merge", "items": [...]}` | import exported items atomically (validated like stored data) |
 
-A task is `{id, text, done, created, kind, start, do, due, expire, parent, depends_on, repeat_days,
+A task is `{id, text, done, created, kind, start, do, due, expire, parent, depends_on, repeat_days, label,
 unscheduled_since,
 event_date, end_date, start_time, end_time, location,
 notes, done_at, updated_at}` (`done_at` is set when a task is checked off, cleared on uncheck;

@@ -967,7 +967,7 @@ class ApiTest(unittest.TestCase):
         self.assertIn("512x512", sizes)
         with urllib.request.urlopen(self.base + "/sw.js") as r:
             self.assertEqual(r.status, 200)
-            self.assertIn("guikit-todo-v7", r.read().decode())
+            self.assertIn("guikit-todo-v8", r.read().decode())
         with urllib.request.urlopen(self.base + "/icons/icon-192.png") as r:
             self.assertEqual(r.status, 200)
             self.assertTrue(r.headers.get_content_type() == "image/png")
@@ -1118,6 +1118,36 @@ class ApiTest(unittest.TestCase):
             (datetime.date.today() + datetime.timedelta(days=2)).isoformat(),
         )
 
+    def test_labels_normalized_and_persisted(self):
+        _, t = self.call(
+            "POST", "/api/todos", {"text": "x", "label": "  #Home   Office  "}
+        )
+        self.assertEqual(t["label"], "Home Office")
+        _, u = self.call("PATCH", "/api/todos/" + t["id"], {"label": "garden"})
+        self.assertEqual(u["label"], "garden")
+        _, cleared = self.call("PATCH", "/api/todos/" + t["id"], {"label": " # "})
+        self.assertEqual(cleared["label"], "")
+        _, long_t = self.call("POST", "/api/todos", {"text": "y", "label": "x" * 50})
+        self.assertEqual(long_t["label"], "x" * 40)
+        _, habit = self.call(
+            "POST",
+            "/api/todos",
+            {"text": "gym", "kind": "habit", "repeat_days": 2, "label": "Health"},
+        )
+        self.assertEqual(habit["label"], "Health")
+        tomorrow = (datetime.date.today() + datetime.timedelta(days=30)).isoformat()
+        _, event = self.call(
+            "POST",
+            "/api/todos",
+            {
+                "text": "Dentist",
+                "kind": "event",
+                "event_date": tomorrow,
+                "label": "#Family",
+            },
+        )
+        self.assertEqual(event["label"], "Family")
+
     def test_future_start_exempts_unscheduled_expiry(self):
         today = datetime.date.today()
         future = (today + datetime.timedelta(days=10)).isoformat()
@@ -1201,6 +1231,11 @@ class ApiTest(unittest.TestCase):
         # flattened form surfaces + palette scrollbars (cleaner chrome)
         self.assertIn("--wa-form-control-background-color", html)
         self.assertIn("scrollbar-color", html)
+        # labels: editor field + far-future label grouping
+        self.assertIn('id="task-label"', html)
+        self.assertIn("FAR_LABEL_MIN_DAYS", html)
+        self.assertIn("farLabelCounts", html)
+        self.assertIn("labelTagHTML", html)
         self.assertIn("webawesome.loader.js", html)
         self.assertNotIn("guikit.css", html)
 
